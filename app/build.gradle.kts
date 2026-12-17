@@ -6,7 +6,12 @@ plugins {
 
 android {
     namespace = "io.github.negineri.questreader"
-    compileSdk = 37
+    // Compose 1.13 / Coil 3.7 が API 37.1 以上でのコンパイルを要求する
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.negineri.questreader"
