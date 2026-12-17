@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
 import androidx.fragment.app.commitNow
@@ -88,6 +89,11 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         binding.fontSmaller.setOnClickListener { changeFontSize(-0.1) }
         binding.fontLarger.setOnClickListener { changeFontSize(+0.1) }
         binding.close.setOnClickListener { app.closeReader(this) }
+        if (isEmbeddedInImmersive) {
+            // 没入モードでは上下のバーを出さない (閉じる操作は没入モードのツールバーにある)
+            (binding.close.parent as View).visibility = View.GONE
+            (binding.prev.parent as View).visibility = View.GONE
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

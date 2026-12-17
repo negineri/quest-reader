@@ -1,8 +1,6 @@
 package io.github.negineri.questreader.ui
 
 import android.app.Application
-import android.util.Log
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -262,47 +260,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * ダウンロードせずに読む。
-     *
-     * EPUB 版があれば、サーバーの EPUB を Range リクエストで少しずつ読む (音声付き EPUB の音声も流れる)。
-     * 読書位置はダウンロードした場合と共通。開けなければ OPDS-PSE のページ画像で読む。
-     */
+    /** ダウンロードせずに OPDS-PSE で読む。続きは端末とサーバーの記録のうち新しい方から。 */
     fun streamBook(state: BookDialogState) {
-        val epub = state.book.epub
-        if (epub == null) {
-            Log.i(TAG, "streamBook: no EPUB acquisition (${state.book.acquisitions.map { it.type }}), using PSE")
-            streamPages(state)
-            return
-        }
-        if (state.busy) return
-        val key = app.books.key(state.server.id, state.book.id)
-        state.busy = true
-        state.error = null
-        state.job = viewModelScope.launch {
-            try {
-                app.publications.openRemote(key, epub.url)
-                    .onSuccess {
-                        bookDialog = null
-                        _openReader.send(ReaderRequest.Epub(key))
-                    }
-                    .onFailure {
-                        Log.w(TAG, "openRemote failed: ${epub.url}", it)
-                        if (state.book.stream != null) {
-                            Toast.makeText(app, "EPUB を直接開けなかったので、ページ画像で表示しています", Toast.LENGTH_LONG).show()
-                            streamPages(state)
-                        } else {
-                            state.error = it.message
-                        }
-                    }
-            } finally {
-                state.busy = false
-            }
-        }
-    }
-
-    /** OPDS-PSE のページ画像で読む。続きは端末とサーバーの記録のうち新しい方から。 */
-    private fun streamPages(state: BookDialogState) {
         val stream = state.book.stream ?: return
         val key = app.books.key(state.server.id, state.book.id)
         val local = app.books.loadStreamProgress(key)
@@ -332,5 +291,3 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         state.downloaded = false
     }
 }
-
-private const val TAG = "QuestReader"

@@ -129,7 +129,9 @@ class PseReaderActivity : ComponentActivity() {
         }
 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (barsVisible) TopBar(title)
+            // 没入モードではバーを出さない (閉じる操作は没入モードのツールバーにある)
+            val showBars = barsVisible && !isEmbeddedInImmersive
+            if (showBars) TopBar(title)
 
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val isWide = maxWidth > maxHeight
@@ -138,7 +140,7 @@ class PseReaderActivity : ComponentActivity() {
                 TapZones()
             }
 
-            if (barsVisible) BottomBar(current)
+            if (showBars) BottomBar(current)
         }
     }
 

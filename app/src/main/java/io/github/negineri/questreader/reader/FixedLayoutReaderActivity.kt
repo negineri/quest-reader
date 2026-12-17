@@ -163,8 +163,9 @@ class FixedLayoutReaderActivity : ComponentActivity() {
             }
         }
 
+        val showBars = !isEmbeddedInImmersive
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Row(
+            if (showBars) Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -224,7 +225,7 @@ class FixedLayoutReaderActivity : ComponentActivity() {
                     modifier = Modifier.widthIn(min = 160.dp),
                 ) { Text("次のページ") }
             }
-            Row(
+            if (showBars) Row(
                 Modifier.fillMaxWidth().padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,

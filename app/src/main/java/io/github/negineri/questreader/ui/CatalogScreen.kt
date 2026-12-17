@@ -238,7 +238,7 @@ fun BookDialog(vm: MainViewModel, state: BookDialogState) {
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (book.stream != null || book.epub != null) {
+                if (book.stream != null) {
                     // ダウンロード済みなら端末の EPUB を優先し、ストリーミングは控えめに出す
                     if (state.downloaded) {
                         OutlinedButton(enabled = !state.busy, onClick = { vm.streamBook(state) }) { Text("ストリーミングで読む") }
@@ -248,7 +248,7 @@ fun BookDialog(vm: MainViewModel, state: BookDialogState) {
                 }
                 if (book.epub != null) {
                     val label = if (state.downloaded) "読む" else "ダウンロードして読む"
-                    if (state.downloaded) {
+                    if (state.downloaded || book.stream == null) {
                         Button(enabled = !state.busy, onClick = { vm.readBook(state) }) { Text(label) }
                     } else {
                         OutlinedButton(enabled = !state.busy, onClick = { vm.readBook(state) }) { Text(label) }
