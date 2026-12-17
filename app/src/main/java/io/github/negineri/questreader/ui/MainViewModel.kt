@@ -281,7 +281,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
     val supportsImmersive: Boolean get() = app.supportsImmersive
 
-    fun setImmersive(value: Boolean) {
+    fun toggleImmersive(value: Boolean) {
         immersive = value
         app.books.immersive = value
     }

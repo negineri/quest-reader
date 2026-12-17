@@ -226,10 +226,10 @@ fun BookDialog(vm: MainViewModel, state: BookDialogState) {
                     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (vm.supportsImmersive) {
                         Row(
-                            Modifier.clickable { vm.setImmersive(!vm.immersive) },
+                            Modifier.clickable { vm.toggleImmersive(!vm.immersive) },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked = vm.immersive, onCheckedChange = { vm.setImmersive(it) })
+                            Checkbox(checked = vm.immersive, onCheckedChange = { vm.toggleImmersive(it) })
                             Text("曲面の没入モードで読む", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
