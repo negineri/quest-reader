@@ -17,6 +17,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.negineri.questreader.QuestReaderApp
+import io.github.negineri.questreader.reader.FixedLayoutReaderActivity
 import io.github.negineri.questreader.reader.ReaderActivity
 
 @Composable
@@ -24,7 +26,11 @@ fun App(vm: MainViewModel = viewModel()) {
     val activity = LocalActivity.current
     LaunchedEffect(vm) {
         vm.openReader.collect { key ->
-            activity?.startActivity(ReaderActivity.intent(activity, key))
+            if (activity == null) return@collect
+            val fixed = (activity.application as QuestReaderApp).publications.current?.isFixedLayout == true
+            activity.startActivity(
+                if (fixed) FixedLayoutReaderActivity.intent(activity, key) else ReaderActivity.intent(activity, key),
+            )
         }
     }
     BackHandler(enabled = vm.stack.size > 1) { vm.back() }

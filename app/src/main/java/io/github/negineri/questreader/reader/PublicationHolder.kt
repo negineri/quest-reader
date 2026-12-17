@@ -2,6 +2,8 @@ package io.github.negineri.questreader.reader
 
 import android.content.Context
 import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.ReadingProgression
+import org.readium.r2.shared.publication.Layout
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.getOrElse
 import org.readium.r2.shared.util.http.DefaultHttpClient
@@ -28,7 +30,13 @@ class PublicationHolder(context: Context) {
         ),
     )
 
-    data class Opened(val key: String, val title: String, val publication: Publication)
+    data class Opened(val key: String, val title: String, val publication: Publication) {
+        /** 固定レイアウト (コミックなど) か。表示に使うナビゲーターが変わる。 */
+        val isFixedLayout: Boolean get() = publication.metadata.layout == Layout.FIXED
+
+        /** 右から左に読む本 (縦書き、日本のコミック) か。ページ送りボタンの左右を入れ替える。 */
+        val isRtl: Boolean get() = publication.metadata.readingProgression == ReadingProgression.RTL
+    }
 
     var current: Opened? = null
         private set

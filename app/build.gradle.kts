@@ -59,6 +59,7 @@ dependencies {
     implementation(libs.readium.shared)
     implementation(libs.readium.streamer)
     implementation(libs.readium.navigator)
+    implementation(libs.readium.navigator.web.fixedlayout)
     implementation(libs.readium.opds)
 
     implementation(libs.androidx.activity.compose)

@@ -42,5 +42,17 @@
                 android:minWidth="480dp"
                 android:minHeight="480dp" />
         </activity>
+
+        <activity
+            android:name=".reader.FixedLayoutReaderActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation">
+            <layout
+                android:defaultWidth="1024dp"
+                android:defaultHeight="760dp"
+                android:minWidth="480dp"
+                android:minHeight="480dp" />
+        </activity>
     </application>
 </manifest>

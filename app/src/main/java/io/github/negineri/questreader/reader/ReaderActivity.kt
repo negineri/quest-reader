@@ -74,8 +74,14 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         navigator = supportFragmentManager.findFragmentByTag(NAVIGATOR_TAG) as EpubNavigatorFragment
         navigator.addInputListener(DirectionalNavigationAdapter(navigator, animatedTransition = true))
 
-        binding.prev.setOnClickListener { navigator.goBackward(animated = true) }
-        binding.next.setOnClickListener { navigator.goForward(animated = true) }
+        // 右から左に読む本 (縦書き) では左のボタンを「次のページ」にする
+        // binding.prev は画面左、binding.next は画面右のボタン
+        val (backButton, forwardButton) =
+            if (opened.isRtl) binding.next to binding.prev else binding.prev to binding.next
+        backButton.setText(R.string.reader_prev)
+        forwardButton.setText(R.string.reader_next)
+        backButton.setOnClickListener { navigator.goBackward(animated = true) }
+        forwardButton.setOnClickListener { navigator.goForward(animated = true) }
         binding.fontSmaller.setOnClickListener { changeFontSize(-0.1) }
         binding.fontLarger.setOnClickListener { changeFontSize(+0.1) }
         binding.close.setOnClickListener { finish() }
