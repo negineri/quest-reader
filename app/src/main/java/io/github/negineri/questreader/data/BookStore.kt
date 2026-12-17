@@ -115,6 +115,20 @@ class BookStore(context: Context, private val http: OkHttpClient) {
             settings.edit().putBoolean("immersive", value).apply()
         }
 
+    /** 没入モードのパネルの横幅 (視野角, 度)。 */
+    var immersiveAngle: Float
+        get() = settings.getFloat("immersiveAngle", 100f)
+        set(value) {
+            settings.edit().putFloat("immersiveAngle", value).apply()
+        }
+
+    /** 没入モードのパネルまでの距離 (= 円筒の半径, m)。 */
+    var immersiveDistance: Float
+        get() = settings.getFloat("immersiveDistance", 1.6f)
+        set(value) {
+            settings.edit().putFloat("immersiveDistance", value).apply()
+        }
+
     /** 横長のパネルで縦長のページを 2 枚並べるか。 */
     var spreads: Boolean
         get() = settings.getBoolean("spreads", true)

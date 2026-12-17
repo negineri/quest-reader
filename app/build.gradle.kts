@@ -73,6 +73,7 @@ dependencies {
     implementation(libs.readium.opds)
 
     implementation(libs.meta.spatial.sdk)
+    implementation(libs.meta.spatial.sdk.compose)
     implementation(libs.meta.spatial.sdk.toolkit)
     implementation(libs.meta.spatial.sdk.vr)
 
