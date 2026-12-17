@@ -72,6 +72,10 @@ dependencies {
     implementation(libs.readium.navigator.web.fixedlayout)
     implementation(libs.readium.opds)
 
+    implementation(libs.meta.spatial.sdk)
+    implementation(libs.meta.spatial.sdk.toolkit)
+    implementation(libs.meta.spatial.sdk.vr)
+
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.compose.foundation)

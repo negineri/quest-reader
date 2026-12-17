@@ -277,6 +277,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    var immersive by mutableStateOf(app.books.immersive)
+        private set
+    val supportsImmersive: Boolean get() = app.supportsImmersive
+
+    fun setImmersive(value: Boolean) {
+        immersive = value
+        app.books.immersive = value
+    }
+
     fun deleteDownload(state: BookDialogState) {
         app.books.delete(app.books.key(state.server.id, state.book.id))
         state.downloaded = false

@@ -108,6 +108,13 @@ class BookStore(context: Context, private val http: OkHttpClient) {
             .apply()
     }
 
+    /** 読書画面を没入モード (曲面パネル) で開くか。 */
+    var immersive: Boolean
+        get() = settings.getBoolean("immersive", true)
+        set(value) {
+            settings.edit().putBoolean("immersive", value).apply()
+        }
+
     /** 横長のパネルで縦長のページを 2 枚並べるか。 */
     var spreads: Boolean
         get() = settings.getBoolean("spreads", true)

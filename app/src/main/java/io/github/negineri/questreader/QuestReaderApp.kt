@@ -1,5 +1,6 @@
 package io.github.negineri.questreader
 
+import android.app.Activity
 import android.app.Application
 import androidx.datastore.preferences.preferencesDataStore
 import coil3.ImageLoader
@@ -9,11 +10,13 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import io.github.negineri.questreader.data.BookStore
 import io.github.negineri.questreader.data.CredentialCipher
 import io.github.negineri.questreader.data.ServerRepository
+import io.github.negineri.questreader.immersive.ImmersiveReaderActivity
 import io.github.negineri.questreader.opds.AuthInterceptor
 import io.github.negineri.questreader.opds.DeviceLogin
 import io.github.negineri.questreader.opds.OpdsClient
 import io.github.negineri.questreader.reader.PublicationHolder
 import okhttp3.OkHttpClient
+import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
 
 private val Application.dataStore by preferencesDataStore(name = "settings")
@@ -36,6 +39,23 @@ class QuestReaderApp : Application(), SingletonImageLoader.Factory {
     val deviceLogin by lazy { DeviceLogin(http) }
     val books by lazy { BookStore(this, http) }
     val publications by lazy { PublicationHolder(this) }
+
+    /** Quest (Horizon OS) なら没入モードを使える。 */
+    val supportsImmersive: Boolean by lazy {
+        packageManager.hasSystemFeature("android.hardware.vr.headtracking")
+    }
+
+    /** 動いている没入モード (曲面パネル) の Activity。 */
+    var immersiveHost: WeakReference<ImmersiveReaderActivity>? = null
+
+    /**
+     * リーダーを閉じる。没入モードのパネルの中で動いていれば、没入モードごと終えて 2D に戻る。
+     */
+    fun closeReader(reader: Activity) {
+        val embedded = reader.intent.getBooleanExtra(ImmersiveReaderActivity.EXTRA_EMBEDDED, false)
+        reader.finish()
+        if (embedded) immersiveHost?.get()?.exitToPanel()
+    }
 
     /** 表紙も同じ OkHttpClient で取得し、Basic 認証を付ける。 */
     override fun newImageLoader(context: PlatformContext): ImageLoader =

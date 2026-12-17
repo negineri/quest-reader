@@ -91,6 +91,7 @@ class PseReaderActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        closeImmersiveOnBack()
         val template = intent.getStringExtra(EXTRA_TEMPLATE)
         val count = intent.getIntExtra(EXTRA_COUNT, 0)
         key = intent.getStringExtra(EXTRA_KEY) ?: ""
@@ -147,7 +148,7 @@ class PseReaderActivity : ComponentActivity() {
             Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { finish() }) { Text("閉じる") }
+            TextButton(onClick = { app.closeReader(this) }) { Text("閉じる") }
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,

@@ -61,6 +61,7 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
             )
 
         super.onCreate(savedInstanceState)
+        closeImmersiveOnBack()
         binding = ActivityReaderBinding.inflate(layoutInflater)
         setContentView(binding.root)
         title = opened.title
@@ -84,7 +85,7 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         forwardButton.setOnClickListener { navigator.goForward(animated = true) }
         binding.fontSmaller.setOnClickListener { changeFontSize(-0.1) }
         binding.fontLarger.setOnClickListener { changeFontSize(+0.1) }
-        binding.close.setOnClickListener { finish() }
+        binding.close.setOnClickListener { app.closeReader(this) }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

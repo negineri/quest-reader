@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -223,6 +224,15 @@ fun BookDialog(vm: MainViewModel, state: BookDialogState) {
                         else LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (vm.supportsImmersive) {
+                        Row(
+                            Modifier.clickable { vm.setImmersive(!vm.immersive) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = vm.immersive, onCheckedChange = { vm.setImmersive(it) })
+                            Text("曲面の没入モードで読む", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
             }
         },

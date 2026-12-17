@@ -3,6 +3,8 @@
 agp = "9.3.1"
 kotlin = "2.4.20"
 readium = "3.4.0"
+# Meta Spatial SDK (読書画面を曲面パネルで表示する没入モード)
+spatial-sdk = "0.15.0"
 
 androidx-activity = "1.13.0"
 androidx-appcompat = "1.8.0"
@@ -48,6 +50,9 @@ readium-navigator-web-fixedlayout = { group = "org.readium.kotlin-toolkit", name
 readium-navigator = { group = "org.readium.kotlin-toolkit", name = "readium-navigator", version.ref = "readium" }
 readium-opds = { group = "org.readium.kotlin-toolkit", name = "readium-opds", version.ref = "readium" }
 readium-shared = { group = "org.readium.kotlin-toolkit", name = "readium-shared", version.ref = "readium" }
+meta-spatial-sdk = { group = "com.meta.spatial", name = "meta-spatial-sdk", version.ref = "spatial-sdk" }
+meta-spatial-sdk-toolkit = { group = "com.meta.spatial", name = "meta-spatial-sdk-toolkit", version.ref = "spatial-sdk" }
+meta-spatial-sdk-vr = { group = "com.meta.spatial", name = "meta-spatial-sdk-vr", version.ref = "spatial-sdk" }
 readium-streamer = { group = "org.readium.kotlin-toolkit", name = "readium-streamer", version.ref = "readium" }
 
 [plugins]

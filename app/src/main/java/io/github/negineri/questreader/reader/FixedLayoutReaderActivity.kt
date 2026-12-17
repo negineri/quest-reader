@@ -71,6 +71,7 @@ class FixedLayoutReaderActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        closeImmersiveOnBack()
         val opened = app.publications.current
         val key = intent.getStringExtra(EXTRA_BOOK_KEY)
         if (opened == null || opened.key != key) {
@@ -126,7 +127,7 @@ class FixedLayoutReaderActivity : ComponentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { finish() }) { Text("閉じる") }
+                TextButton(onClick = { app.closeReader(this) }) { Text("閉じる") }
                 Text(
                     opened.title,
                     style = MaterialTheme.typography.titleMedium,

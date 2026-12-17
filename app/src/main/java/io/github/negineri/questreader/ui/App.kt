@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.negineri.questreader.QuestReaderApp
+import io.github.negineri.questreader.immersive.ImmersiveReaderActivity
 import io.github.negineri.questreader.reader.FixedLayoutReaderActivity
 import io.github.negineri.questreader.reader.PseReaderActivity
 import io.github.negineri.questreader.reader.ReaderActivity
@@ -37,7 +38,10 @@ fun App(vm: MainViewModel = viewModel()) {
                 is ReaderRequest.Stream ->
                     PseReaderActivity.intent(activity, request.key, request.title, request.stream, request.startPage)
             }
-            activity.startActivity(intent)
+            val app = activity.application as QuestReaderApp
+            activity.startActivity(
+                if (app.books.immersive && app.supportsImmersive) ImmersiveReaderActivity.intent(activity, intent) else intent,
+            )
         }
     }
     BackHandler(enabled = vm.stack.size > 1) { vm.back() }
