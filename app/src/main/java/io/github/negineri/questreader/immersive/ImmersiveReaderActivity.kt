@@ -196,6 +196,9 @@ class ImmersiveReaderActivity : AppSystemActivity() {
     private var lastTickNanos = 0L
     private var stickAdjusting = false
     private var pageDirection = 0
+    private var stickAxis = StickAxis.NONE
+
+    private enum class StickAxis { NONE, VERTICAL, HORIZONTAL }
     private var pageRepeatAt = 0L
 
     override fun onSceneTick() {
@@ -214,7 +217,24 @@ class ImmersiveReaderActivity : AppSystemActivity() {
         val up = held(ButtonBits.ButtonThumbLU, ButtonBits.ButtonThumbRU)
         val down = held(ButtonBits.ButtonThumbLD, ButtonBits.ButtonThumbRD)
         val grip = held(ButtonBits.ButtonSqueezeL, ButtonBits.ButtonSqueezeR)
-        val vertical = (if (up) 1 else 0) - (if (down) 1 else 0)
+        val left = held(ButtonBits.ButtonThumbLL, ButtonBits.ButtonThumbRL)
+        val right = held(ButtonBits.ButtonThumbLR, ButtonBits.ButtonThumbRR)
+        val rawVertical = (if (up) 1 else 0) - (if (down) 1 else 0)
+        val rawHorizontal = (if (right) 1 else 0) - (if (left) 1 else 0)
+
+        // 斜めに倒しても上下と左右が同時に効かないよう、最初に入った向きに固定する。
+        // 固定した向きの入力がなくなるまで固定は解けない。斜めから入ったときは片方だけになるまで待つ。
+        stickAxis = when {
+            rawVertical == 0 && rawHorizontal == 0 -> StickAxis.NONE
+            stickAxis == StickAxis.VERTICAL && rawVertical != 0 -> StickAxis.VERTICAL
+            stickAxis == StickAxis.HORIZONTAL && rawHorizontal != 0 -> StickAxis.HORIZONTAL
+            rawHorizontal == 0 -> StickAxis.VERTICAL
+            rawVertical == 0 -> StickAxis.HORIZONTAL
+            else -> StickAxis.NONE
+        }
+        val vertical = if (stickAxis == StickAxis.VERTICAL) rawVertical else 0
+        val horizontal = if (stickAxis == StickAxis.HORIZONTAL) rawHorizontal else 0
+
         if (vertical != 0 && dt > 0f) {
             stickAdjusting = true
             applyGeometry(
@@ -230,9 +250,6 @@ class ImmersiveReaderActivity : AppSystemActivity() {
         }
 
         // 倒した瞬間に 1 ページ。倒したままなら少し待ってから一定の間隔で続けて送る。
-        val left = held(ButtonBits.ButtonThumbLL, ButtonBits.ButtonThumbRL)
-        val right = held(ButtonBits.ButtonThumbLR, ButtonBits.ButtonThumbRR)
-        val horizontal = if (left == right) 0 else if (left) -1 else 1
         val nowMs = now / 1_000_000
         if (horizontal == 0) {
             pageDirection = 0
