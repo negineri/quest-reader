@@ -11,6 +11,8 @@ import io.github.negineri.questreader.immersive.ImmersiveReaderActivity
  */
 internal fun ComponentActivity.closeImmersiveOnBack() {
     if (!intent.getBooleanExtra(ImmersiveReaderActivity.EXTRA_EMBEDDED, false)) return
+    // コントローラーのスティックでのページ送りを、没入モードからこの Activity に届ける
+    (application as QuestReaderApp).embeddedReader = java.lang.ref.WeakReference(this)
     onBackPressedDispatcher.addCallback(this) {
         (application as QuestReaderApp).closeReader(this@closeImmersiveOnBack)
     }

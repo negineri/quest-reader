@@ -77,6 +77,7 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
 
         // 右から左に読む本 (縦書き) では左のボタンを「次のページ」にする
         // binding.prev は画面左、binding.next は画面右のボタン
+        rtl = opened.isRtl
         val (backButton, forwardButton) =
             if (opened.isRtl) binding.next to binding.prev else binding.prev to binding.next
         backButton.setText(R.string.reader_prev)
@@ -98,6 +99,8 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         }
     }
 
+    private var rtl = false
+
     private fun preferences() = EpubPreferences(fontSize = fontSize)
 
     private fun changeFontSize(delta: Double) {
@@ -111,6 +114,11 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         return when (keyCode) {
             KeyEvent.KEYCODE_PAGE_DOWN -> navigator.goForward(animated = true)
             KeyEvent.KEYCODE_PAGE_UP -> navigator.goBackward(animated = true)
+            // 右から左に読む本では左が「次」
+            KeyEvent.KEYCODE_DPAD_LEFT ->
+                if (rtl) navigator.goForward(animated = true) else navigator.goBackward(animated = true)
+            KeyEvent.KEYCODE_DPAD_RIGHT ->
+                if (rtl) navigator.goBackward(animated = true) else navigator.goForward(animated = true)
             else -> super.onKeyUp(keyCode, event)
         }
     }

@@ -21,6 +21,13 @@ class CurvedPanelGeometryTest {
     }
 
     @Test
+    fun radiusIsLargerThanDistanceForAGentlerCurve() {
+        val g = CurvedPanelGeometry(100f, 2f)
+        assertEquals(2f * CurvedPanelGeometry.CURVE_RATIO, g.radius, 1e-4f)
+        assertEquals(g.radius - 2f, g.axisOffset, 1e-4f)
+    }
+
+    @Test
     fun clampsToLimits() {
         assertEquals(CurvedPanelGeometry(160f, 0.8f), CurvedPanelGeometry(500f, 0.1f).clamped())
     }

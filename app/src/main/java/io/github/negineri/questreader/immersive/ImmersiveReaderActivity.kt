@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,11 +33,14 @@ import com.meta.spatial.compose.ComposeFeature
 import com.meta.spatial.compose.ComposeViewPanelRegistration
 import com.meta.spatial.core.Entity
 import com.meta.spatial.core.Pose
+import com.meta.spatial.core.Query
 import com.meta.spatial.core.SpatialFeature
 import com.meta.spatial.core.Vector3
+import com.meta.spatial.runtime.ButtonBits
 import com.meta.spatial.runtime.PanelSceneObject
 import com.meta.spatial.runtime.ReferenceSpace
 import com.meta.spatial.toolkit.AppSystemActivity
+import com.meta.spatial.toolkit.Controller
 import com.meta.spatial.toolkit.CylinderShapeOptions
 import com.meta.spatial.toolkit.DpDisplayOptions
 import com.meta.spatial.toolkit.IntentPanelRegistration
@@ -102,7 +106,7 @@ class ImmersiveReaderActivity : AppSystemActivity() {
             {
                 val g = geometry
                 UIPanelSettings(
-                    shape = CylinderShapeOptions(g.distance, g.width, g.height),
+                    shape = CylinderShapeOptions(g.radius, g.width, g.height),
                     display = DpDisplayOptions(
                         CurvedPanelGeometry.LAYOUT_WIDTH_DP,
                         CurvedPanelGeometry.LAYOUT_HEIGHT_DP,
@@ -132,7 +136,7 @@ class ImmersiveReaderActivity : AppSystemActivity() {
         // 本を読むあいだにスティックで視点が動かないようにする
         runCatching { systemManager.unregisterSystem<LocomotionSystem>() }
 
-        readerEntity = Entity.createPanelEntity(R.id.reader_panel, Transform(Pose(center)))
+        readerEntity = Entity.createPanelEntity(R.id.reader_panel, Transform(readerPose()))
         toolbarEntity = Entity.createPanelEntity(R.id.toolbar_panel, Transform(toolbarPose()))
         // 頭の位置は最初のフレームではまだ取れないことがあるので、少し待ってから合わせる
         handler.postDelayed({ recenter() }, 600)
@@ -142,15 +146,18 @@ class ImmersiveReaderActivity : AppSystemActivity() {
      * 円筒の中心軸を今の頭の位置に合わせる。
      *
      * 円筒のパネルの位置 (OpenXR の cylinder layer の pose) は円筒の中心で、画面はそこから半径の
-     * 距離に表示される。中心を頭に置くと、どこを向いても目線と画面が直角になる。
+     * 距離に表示される。中心軸は頭の真後ろ、[CurvedPanelGeometry.axisOffset] の位置に置く。
      */
     fun recenter() {
         center = runCatching { scene.getViewerPose().t }.getOrNull()
             ?.takeIf { it.y > 0.3f } // 取れていなければ (原点のまま) 既定の高さを使う
             ?: Vector3(0f, DEFAULT_EYE_HEIGHT, 0f)
-        readerEntity?.setComponent(Transform(Pose(center)))
+        readerEntity?.setComponent(Transform(readerPose()))
         toolbarEntity?.setComponent(Transform(toolbarPose()))
     }
+
+    /** 円筒の中心軸は頭の後ろ (曲がりをゆるくした分だけ) に置く。 */
+    private fun readerPose() = Pose(Vector3(center.x, center.y, center.z - geometry.axisOffset))
 
     /** 操作パネルは曲面の下端のすぐ下、少し手前に置く。 */
     private fun toolbarPose(): Pose {
@@ -172,13 +179,81 @@ class ImmersiveReaderActivity : AppSystemActivity() {
             val panel = readerPanel
             val config = panel?.panelShapeConfig
             if (panel != null && config != null) {
-                config.radiusForCylinderOrSphere = g.distance
+                config.radiusForCylinderOrSphere = g.radius
                 config.width = g.width
                 config.height = g.height
                 panel.reshape(config)
             }
+            readerEntity?.setComponent(Transform(readerPose()))
             toolbarEntity?.setComponent(Transform(toolbarPose()))
         }, RESHAPE_INTERVAL_MS)
+    }
+
+    // --- コントローラー ---
+    //
+    // スティック上下: 大きさ / グリップを握りながらスティック上下: 距離 / スティック左右: ページ送り
+
+    private var lastTickNanos = 0L
+    private var stickAdjusting = false
+    private var pageDirection = 0
+    private var pageRepeatAt = 0L
+
+    override fun onSceneTick() {
+        super.onSceneTick()
+        val now = System.nanoTime()
+        val dt = if (lastTickNanos == 0L) 0f else ((now - lastTickNanos) / 1e9f).coerceAtMost(0.1f)
+        lastTickNanos = now
+
+        var buttons = 0
+        for (entity in Query.where { has(Controller.id) }.eval()) {
+            val controller = entity.getComponent<Controller>()
+            if (controller.isActive) buttons = buttons or controller.buttonState
+        }
+        fun held(vararg bits: Int) = bits.any { buttons and it != 0 }
+
+        val up = held(ButtonBits.ButtonThumbLU, ButtonBits.ButtonThumbRU)
+        val down = held(ButtonBits.ButtonThumbLD, ButtonBits.ButtonThumbRD)
+        val grip = held(ButtonBits.ButtonSqueezeL, ButtonBits.ButtonSqueezeR)
+        val vertical = (if (up) 1 else 0) - (if (down) 1 else 0)
+        if (vertical != 0 && dt > 0f) {
+            stickAdjusting = true
+            applyGeometry(
+                if (grip) {
+                    geometry.copy(distance = geometry.distance + vertical * DISTANCE_SPEED * dt)
+                } else {
+                    geometry.copy(angleDegrees = geometry.angleDegrees + vertical * ANGLE_SPEED * dt)
+                },
+            )
+        } else if (stickAdjusting) {
+            stickAdjusting = false
+            saveGeometry()
+        }
+
+        // 倒した瞬間に 1 ページ。倒したままなら少し待ってから一定の間隔で続けて送る。
+        val left = held(ButtonBits.ButtonThumbLL, ButtonBits.ButtonThumbRL)
+        val right = held(ButtonBits.ButtonThumbLR, ButtonBits.ButtonThumbRR)
+        val horizontal = if (left == right) 0 else if (left) -1 else 1
+        val nowMs = now / 1_000_000
+        if (horizontal == 0) {
+            pageDirection = 0
+        } else if (horizontal != pageDirection) {
+            pageDirection = horizontal
+            pageRepeatAt = nowMs + PAGE_REPEAT_DELAY_MS
+            turnPage(horizontal)
+        } else if (nowMs >= pageRepeatAt) {
+            pageRepeatAt = nowMs + PAGE_REPEAT_INTERVAL_MS
+            turnPage(horizontal)
+        }
+    }
+
+    /** パネルの中のリーダーに左右キーを送る。右から左に読む本ではリーダー側で左が「次」になる。 */
+    private fun turnPage(direction: Int) {
+        val reader = app.embeddedReader?.get() ?: return
+        val code = if (direction < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        reader.runOnUiThread {
+            reader.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            reader.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
     }
 
     private fun saveGeometry() {
@@ -255,6 +330,12 @@ class ImmersiveReaderActivity : AppSystemActivity() {
         private const val DPI = 240
         private const val DEFAULT_EYE_HEIGHT = 1.2f
         private const val RESHAPE_INTERVAL_MS = 80L
+
+        /** スティックを倒し続けたときの変化の速さ (度/秒, m/秒)。 */
+        private const val ANGLE_SPEED = 40f
+        private const val DISTANCE_SPEED = 0.6f
+        private const val PAGE_REPEAT_DELAY_MS = 600L
+        private const val PAGE_REPEAT_INTERVAL_MS = 300L
 
         private const val TOOLBAR_WIDTH = 0.9f
         private const val TOOLBAR_HEIGHT = 0.08f

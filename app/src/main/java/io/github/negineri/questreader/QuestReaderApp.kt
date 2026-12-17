@@ -47,6 +47,9 @@ class QuestReaderApp : Application(), SingletonImageLoader.Factory {
             .any { packageManager.hasSystemFeature(it) }
     }
 
+    /** 没入モードのパネルの中で動いているリーダー。 */
+    var embeddedReader: WeakReference<Activity>? = null
+
     /** 動いている没入モード (曲面パネル) の Activity。 */
     var immersiveHost: WeakReference<ImmersiveReaderActivity>? = null
 
