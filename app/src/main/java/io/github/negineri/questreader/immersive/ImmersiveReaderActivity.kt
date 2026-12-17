@@ -1,5 +1,6 @@
 package io.github.negineri.questreader.immersive
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -89,6 +90,8 @@ class ImmersiveReaderActivity : AppSystemActivity() {
     private fun panelPose(head: Vector3) = Pose(Vector3(head.x, head.y, head.z + RADIUS))
 
     /** 没入モードを終えて、ホームに 2D のカタログ画面を開く。 */
+    // ホーム (CATEGORY_HOME) を開く暗黙的 Intent。自分の VR 用 Activity に向けたものではない。
+    @SuppressLint("UnsafeImplicitIntentLaunch")
     fun exitToPanel() {
         val panelIntent = Intent(applicationContext, MainActivity::class.java)
             .setAction(Intent.ACTION_MAIN)
