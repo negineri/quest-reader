@@ -1,5 +1,6 @@
 package io.github.negineri.questreader.reader
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -277,6 +278,8 @@ class FixedLayoutReaderActivity : ComponentActivity() {
      * ページ送りと再生のキーは、画面の中の View (ページの WebView やページャー) に渡す前にここで処理する。
      * 渡すと WebView が左右キーでページの中をスクロールしてしまう。押した瞬間 (DOWN) に 1 回だけ動かす。
      */
+    // ComponentActivity の dispatchKeyEvent は RestrictTo 付きだが、Activity の公開 API を上書きしているだけ
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_BUTTON_A) {

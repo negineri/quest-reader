@@ -1,5 +1,6 @@
 package io.github.negineri.questreader.reader
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -110,6 +111,8 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     }
 
     /** ページ送りのキーは WebView に渡す前に処理する (渡すと WebView が自分でスクロールする)。 */
+    // ComponentActivity の dispatchKeyEvent は RestrictTo 付きだが、Activity の公開 API を上書きしているだけ
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val forward = when (event.keyCode) {
             KeyEvent.KEYCODE_PAGE_DOWN -> true
