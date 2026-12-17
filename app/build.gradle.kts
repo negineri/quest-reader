@@ -33,6 +33,16 @@ android {
         viewBinding = true
     }
 
+    signingConfigs {
+        // CI でもビルドごとに同じ署名になるよう、デバッグ用の鍵をリポジトリに置く (配布用ではない)
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
