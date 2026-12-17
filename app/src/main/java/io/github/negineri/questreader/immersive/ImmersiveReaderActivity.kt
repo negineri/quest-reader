@@ -169,8 +169,9 @@ class ImmersiveReaderActivity : AppSystemActivity() {
         handler.postDelayed({
             reshapePending = false
             val g = geometry
-            readerPanel?.let { panel ->
-                val config = panel.panelShapeConfig
+            val panel = readerPanel
+            val config = panel?.panelShapeConfig
+            if (panel != null && config != null) {
                 config.radiusForCylinderOrSphere = g.distance
                 config.width = g.width
                 config.height = g.height
