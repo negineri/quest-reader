@@ -6,7 +6,10 @@ import org.readium.r2.shared.publication.ReadingProgression
 import org.readium.r2.shared.publication.Layout
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.getOrElse
-import org.readium.r2.shared.util.http.DefaultHttpClient
+import okhttp3.OkHttpClient
+import org.readium.r2.shared.util.AbsoluteUrl
+import org.readium.r2.shared.util.asset.Asset
+import org.readium.r2.shared.util.mediatype.MediaType
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
 import java.io.File
@@ -17,9 +20,9 @@ import java.io.File
  * Publication は Parcelable にできないため、Activity 間ではこのオブジェクト経由で渡す。
  * プロセスが破棄されると中身は消えるので、ReaderActivity はその場合に閉じる。
  */
-class PublicationHolder(context: Context) {
+class PublicationHolder(context: Context, http: OkHttpClient) {
 
-    private val httpClient = DefaultHttpClient()
+    private val httpClient = OkHttpReadiumClient(http)
     private val assetRetriever = AssetRetriever(context.contentResolver, httpClient)
     private val opener = PublicationOpener(
         publicationParser = DefaultPublicationParser(
@@ -46,6 +49,26 @@ class PublicationHolder(context: Context) {
         val asset = assetRetriever.retrieve(file).getOrElse {
             return Result.failure(Exception("ファイルを読み込めませんでした: ${it.message}"))
         }
+        return open(key, asset)
+    }
+
+    /**
+     * サーバー上の EPUB をダウンロードせずに開く。
+     *
+     * ZIP の目次と、表示するページ・音声のエントリーだけを HTTP の Range リクエストで取ってくる。
+     * サーバーが Range に対応していないと開けない。
+     */
+    suspend fun openRemote(key: String, url: String): Result<Opened> {
+        close()
+        val absolute = AbsoluteUrl(url)
+            ?: return Result.failure(Exception("本の URL が正しくありません"))
+        val asset = assetRetriever.retrieve(absolute, MediaType.EPUB).getOrElse {
+            return Result.failure(Exception("サーバーの本を読み込めませんでした: ${it.message}"))
+        }
+        return open(key, asset)
+    }
+
+    private suspend fun open(key: String, asset: Asset): Result<Opened> {
         val publication = opener.open(asset, allowUserInteraction = false).getOrElse {
             asset.close()
             return Result.failure(Exception("本を開けませんでした: ${it.message}"))

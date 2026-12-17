@@ -38,7 +38,7 @@ class QuestReaderApp : Application(), SingletonImageLoader.Factory {
     val opds by lazy { OpdsClient(http) }
     val deviceLogin by lazy { DeviceLogin(http) }
     val books by lazy { BookStore(this, http) }
-    val publications by lazy { PublicationHolder(this) }
+    val publications by lazy { PublicationHolder(this, http) }
 
     /** Quest (Horizon OS) なら没入モードを使える。 */
     val supportsImmersive: Boolean by lazy {

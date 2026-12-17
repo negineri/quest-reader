@@ -260,8 +260,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** ダウンロードせずに OPDS-PSE で読む。続きは端末とサーバーの記録のうち新しい方から。 */
+    /**
+     * ダウンロードせずに読む。
+     *
+     * EPUB 版があれば、サーバーの EPUB を Range リクエストで少しずつ読む (音声付き EPUB の音声も流れる)。
+     * 読書位置はダウンロードした場合と共通。開けなければ OPDS-PSE のページ画像で読む。
+     */
     fun streamBook(state: BookDialogState) {
+        val epub = state.book.epub
+        if (epub == null) {
+            streamPages(state)
+            return
+        }
+        if (state.busy) return
+        val key = app.books.key(state.server.id, state.book.id)
+        state.busy = true
+        state.error = null
+        state.job = viewModelScope.launch {
+            try {
+                app.publications.openRemote(key, epub.url)
+                    .onSuccess {
+                        bookDialog = null
+                        _openReader.send(ReaderRequest.Epub(key))
+                    }
+                    .onFailure {
+                        if (state.book.stream != null) streamPages(state) else state.error = it.message
+                    }
+            } finally {
+                state.busy = false
+            }
+        }
+    }
+
+    /** OPDS-PSE のページ画像で読む。続きは端末とサーバーの記録のうち新しい方から。 */
+    private fun streamPages(state: BookDialogState) {
         val stream = state.book.stream ?: return
         val key = app.books.key(state.server.id, state.book.id)
         val local = app.books.loadStreamProgress(key)
