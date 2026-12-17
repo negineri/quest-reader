@@ -17,7 +17,8 @@ android {
         applicationId = "io.github.negineri.questreader"
         // Quest 2 以降 (Horizon OS) は Android 12L (API 32) 以上。Readium は 24 以上をサポート。
         minSdk = 29
-        targetSdk = 37
+        // Meta Horizon Store は没入 (VR) の Activity を持つアプリに targetSdk 34 を求める (2D だけのアプリは 37 まで可)
+        targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
     }
