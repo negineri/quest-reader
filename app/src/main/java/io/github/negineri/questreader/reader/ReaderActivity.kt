@@ -109,18 +109,20 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         navigator.submitPreferences(preferences())
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        // Quest のコントローラーやキーボードの PageUp/PageDown でもページを送る。
-        return when (keyCode) {
-            KeyEvent.KEYCODE_PAGE_DOWN -> navigator.goForward(animated = true)
-            KeyEvent.KEYCODE_PAGE_UP -> navigator.goBackward(animated = true)
+    /** ページ送りのキーは WebView に渡す前に処理する (渡すと WebView が自分でスクロールする)。 */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val forward = when (event.keyCode) {
+            KeyEvent.KEYCODE_PAGE_DOWN -> true
+            KeyEvent.KEYCODE_PAGE_UP -> false
             // 右から左に読む本では左が「次」
-            KeyEvent.KEYCODE_DPAD_LEFT ->
-                if (rtl) navigator.goForward(animated = true) else navigator.goBackward(animated = true)
-            KeyEvent.KEYCODE_DPAD_RIGHT ->
-                if (rtl) navigator.goBackward(animated = true) else navigator.goForward(animated = true)
-            else -> super.onKeyUp(keyCode, event)
+            KeyEvent.KEYCODE_DPAD_LEFT -> rtl
+            KeyEvent.KEYCODE_DPAD_RIGHT -> !rtl
+            else -> return super.dispatchKeyEvent(event)
         }
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (forward) navigator.goForward(animated = true) else navigator.goBackward(animated = true)
+        }
+        return true
     }
 
     override fun onDestroy() {

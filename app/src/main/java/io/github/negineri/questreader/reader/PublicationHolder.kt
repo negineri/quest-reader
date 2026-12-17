@@ -20,7 +20,7 @@ import java.io.File
  * Publication は Parcelable にできないため、Activity 間ではこのオブジェクト経由で渡す。
  * プロセスが破棄されると中身は消えるので、ReaderActivity はその場合に閉じる。
  */
-class PublicationHolder(context: Context, http: OkHttpClient) {
+class PublicationHolder(context: Context, private val http: OkHttpClient) {
 
     private val httpClient = OkHttpReadiumClient(http)
     private val assetRetriever = AssetRetriever(context.contentResolver, httpClient)
@@ -63,7 +63,8 @@ class PublicationHolder(context: Context, http: OkHttpClient) {
         val absolute = AbsoluteUrl(url)
             ?: return Result.failure(Exception("本の URL が正しくありません"))
         return try {
-            val asset = assetRetriever.retrieve(absolute, MediaType.EPUB).getOrElse {
+            val resource = RangeResource(absolute, http, MediaType.EPUB)
+            val asset = assetRetriever.retrieve(resource, MediaType.EPUB).getOrElse {
                 return Result.failure(Exception("サーバーの本を読み込めませんでした: ${describe(it)}"))
             }
             open(key, asset)

@@ -273,21 +273,28 @@ class FixedLayoutReaderActivity : ComponentActivity() {
         return listOf(cover.copy(properties = cover.properties.add(mapOf("page" to "center")))) + links.drop(1)
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+    /**
+     * ページ送りと再生のキーは、画面の中の View (ページの WebView やページャー) に渡す前にここで処理する。
+     * 渡すと WebView が左右キーでページの中をスクロールしてしまう。押した瞬間 (DOWN) に 1 回だけ動かす。
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val keyCode = event.keyCode
         if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_BUTTON_A) {
-            player?.togglePause()
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) player?.togglePause()
             return true
         }
-        val controller = renditionState?.controller ?: return super.onKeyUp(keyCode, event)
         val rtl = app.publications.current?.isRtl == true
         val forward = when (keyCode) {
             KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_SPACE -> true
             KeyEvent.KEYCODE_PAGE_UP -> false
             KeyEvent.KEYCODE_DPAD_RIGHT -> !rtl
             KeyEvent.KEYCODE_DPAD_LEFT -> rtl
-            else -> return super.onKeyUp(keyCode, event)
+            else -> return super.dispatchKeyEvent(event)
         }
-        lifecycleScope.launch { if (forward) controller.moveForward() else controller.moveBackward() }
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val controller = renditionState?.controller ?: return true
+            lifecycleScope.launch { if (forward) controller.moveForward() else controller.moveBackward() }
+        }
         return true
     }
 
