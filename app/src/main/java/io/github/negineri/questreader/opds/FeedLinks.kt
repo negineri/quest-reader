@@ -2,7 +2,6 @@ package io.github.negineri.questreader.opds
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.w3c.dom.Element
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * フィード直下の `<link rel="search">` を取り出す。
@@ -14,12 +13,7 @@ object FeedLinks {
     private const val ATOM = "http://www.w3.org/2005/Atom"
 
     fun searchLinks(xml: ByteArray, baseUrl: String): SearchLink? {
-        val doc = runCatching {
-            DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = true
-                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            }.newDocumentBuilder().parse(xml.inputStream())
-        }.getOrNull() ?: return null
+        val doc = SafeXml.parse(xml) ?: return null
 
         val root = doc.documentElement
         val links = (0 until root.childNodes.length)

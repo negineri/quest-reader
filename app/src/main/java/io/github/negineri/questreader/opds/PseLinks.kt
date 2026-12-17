@@ -2,7 +2,6 @@ package io.github.negineri.questreader.opds
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.w3c.dom.Element
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * OPDS Page Streaming Extension (OPDS-PSE 1.x) のストリーミング用リンク。
@@ -45,12 +44,7 @@ object PseLinks {
     private const val PLACEHOLDER = "__PSE_PAGE_NUMBER__"
 
     fun parse(xml: ByteArray, baseUrl: String): Map<String, PseStream> {
-        val doc = runCatching {
-            DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = true
-                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            }.newDocumentBuilder().parse(xml.inputStream())
-        }.getOrNull() ?: return emptyMap()
+        val doc = SafeXml.parse(xml) ?: return emptyMap()
         val base = baseUrl.toHttpUrlOrNull() ?: return emptyMap()
 
         val result = mutableMapOf<String, PseStream>()
