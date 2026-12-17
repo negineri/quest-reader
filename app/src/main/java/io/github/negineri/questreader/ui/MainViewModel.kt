@@ -13,6 +13,7 @@ import io.github.negineri.questreader.data.Server
 import io.github.negineri.questreader.opds.BookItem
 import io.github.negineri.questreader.opds.CatalogPage
 import io.github.negineri.questreader.opds.OpdsException
+import io.github.negineri.questreader.opds.PseStream
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 sealed interface Screen {
     data object Servers : Screen
@@ -36,6 +38,15 @@ sealed interface Screen {
         var loadingMore by mutableStateOf(false)
         var error by mutableStateOf<String?>(null)
     }
+}
+
+/** 開くべきリーダー。 */
+sealed interface ReaderRequest {
+    /** ダウンロード済みの EPUB。[key] は [io.github.negineri.questreader.reader.PublicationHolder] に開いてある本。 */
+    data class Epub(val key: String) : ReaderRequest
+
+    /** OPDS-PSE でページ単位に読む。 */
+    data class Stream(val key: String, val title: String, val stream: PseStream, val startPage: Int) : ReaderRequest
 }
 
 /** 本の詳細ダイアログの状態。 */
@@ -60,8 +71,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var bookDialog by mutableStateOf<BookDialogState?>(null)
         private set
 
-    private val _openReader = Channel<String>(Channel.BUFFERED)
-    /** ReaderActivity を開くべき本のキー。 */
+    private val _openReader = Channel<ReaderRequest>(Channel.BUFFERED)
+    /** 開くべきリーダー。 */
     val openReader = _openReader.receiveAsFlow()
 
     fun back(): Boolean {
@@ -237,7 +248,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.publications.open(key, file)
                     .onSuccess {
                         bookDialog = null
-                        _openReader.send(key)
+                        _openReader.send(ReaderRequest.Epub(key))
                     }
                     .onFailure { state.error = it.message }
             } catch (e: OpdsException) {
@@ -246,6 +257,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 state.busy = false
                 state.progress = null
             }
+        }
+    }
+
+    /** ダウンロードせずに OPDS-PSE で読む。続きは端末とサーバーの記録のうち新しい方から。 */
+    fun streamBook(state: BookDialogState) {
+        val stream = state.book.stream ?: return
+        val key = app.books.key(state.server.id, state.book.id)
+        val local = app.books.loadStreamProgress(key)
+        val serverAt = stream.lastReadDate?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+        val start = when {
+            local != null && (stream.lastRead == null || serverAt == null || local.savedAt >= serverAt) -> local.page
+            stream.lastRead != null -> stream.lastRead - 1
+            else -> 0
+        }.coerceIn(0, stream.count - 1)
+        bookDialog = null
+        viewModelScope.launch {
+            _openReader.send(ReaderRequest.Stream(key, state.book.title, stream.withFormats("webp"), start))
         }
     }
 

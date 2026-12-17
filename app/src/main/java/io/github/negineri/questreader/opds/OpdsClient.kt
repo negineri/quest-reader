@@ -49,7 +49,7 @@ class OpdsClient(private val http: OkHttpClient) {
             throw OpdsException.NotOpds(e)
         } ?: throw OpdsException.NotOpds(null)
 
-        toCatalogPage(feed, finalUrl, FeedLinks.searchLinks(body, finalUrl))
+        toCatalogPage(feed, finalUrl, FeedLinks.searchLinks(body, finalUrl), PseLinks.parse(body, finalUrl))
     }
 
     /** 検索リンクから検索結果の URL を作る。OpenSearch 記述文書なら取得してテンプレートを得る。 */
@@ -80,7 +80,12 @@ class OpdsClient(private val http: OkHttpClient) {
         }
     }
 
-    private fun toCatalogPage(feed: Feed, url: String, search: SearchLink?): CatalogPage {
+    private fun toCatalogPage(
+        feed: Feed,
+        url: String,
+        search: SearchLink?,
+        streams: Map<String, PseStream>,
+    ): CatalogPage {
         val navigation = feed.navigation.map { link ->
             NavigationItem(
                 title = link.title ?: link.href.toString(),
@@ -95,13 +100,13 @@ class OpdsClient(private val http: OkHttpClient) {
             title = feed.title,
             url = url,
             navigation = navigation,
-            books = publications.map { it.toBookItem() },
+            books = publications.map { it.toBookItem(streams) },
             nextUrl = feed.links.firstOrNull { "next" in it.rels }?.href?.resolve()?.toString(),
             search = search,
         )
     }
 
-    private fun Publication.toBookItem(): BookItem {
+    private fun Publication.toBookItem(streams: Map<String, PseStream>): BookItem {
         val allLinks: List<Link> = links + (subcollections["images"]?.flatMap { it.links } ?: emptyList())
         fun firstWithRel(rel: String) = allLinks.firstOrNull { rel in it.rels }?.href?.resolve()?.toString()
 
@@ -121,6 +126,7 @@ class OpdsClient(private val http: OkHttpClient) {
             thumbnailUrl = firstWithRel(REL_THUMBNAIL) ?: firstWithRel(REL_IMAGE),
             coverUrl = firstWithRel(REL_IMAGE) ?: firstWithRel(REL_THUMBNAIL),
             acquisitions = acquisitions,
+            stream = metadata.identifier?.let { streams[it] },
         )
     }
 

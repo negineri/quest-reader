@@ -25,6 +25,8 @@ data class BookItem(
     val thumbnailUrl: String?,
     val coverUrl: String?,
     val acquisitions: List<Acquisition>,
+    /** OPDS-PSE でページ単位に読めるなら、そのリンク。 */
+    val stream: PseStream? = null,
 ) {
     val epub: Acquisition? get() = acquisitions.firstOrNull { it.type == MIME_EPUB }
 

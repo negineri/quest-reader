@@ -7,7 +7,7 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +26,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,7 +49,9 @@ import org.readium.navigator.web.fixedlayout.FixedWebRendition
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionFactory
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionState
 import org.readium.navigator.web.fixedlayout.preferences.FixedWebPreferences
+import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.page
 
 /**
  * 固定レイアウトの EPUB (コミックなど) を表示する。
@@ -63,6 +66,8 @@ class FixedLayoutReaderActivity : ComponentActivity() {
     private val app get() = application as QuestReaderApp
     private var renditionState by mutableStateOf<FixedWebRenditionState?>(null)
     private var error by mutableStateOf<String?>(null)
+    private var wide by mutableStateOf(true)
+    private var spreadsEnabled by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,6 +78,7 @@ class FixedLayoutReaderActivity : ComponentActivity() {
             return
         }
 
+        spreadsEnabled = app.books.spreads
         lifecycleScope.launch {
             val factory = FixedWebRenditionFactory(application, opened.publication, FixedWebConfiguration())
             if (factory == null) {
@@ -82,7 +88,9 @@ class FixedLayoutReaderActivity : ComponentActivity() {
             val initialLocation = app.books.loadLocator(key)
                 ?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
                 ?.let { FixedWebGoLocation(it) }
-            factory.createRenditionState(FixedWebPreferences(), initialLocation)
+            // 見開きは横長のパネルのときだけ。最初は表示の大きさが分からないので単ページで始め、
+            // 画面の向きが分かった時点で切り替える。
+            factory.createRenditionState(FixedWebPreferences(spreads = false), initialLocation, readingOrder(opened))
                 .onSuccess { renditionState = it }
                 .onFailure { error = "本を表示できませんでした: ${it.message}" }
         }
@@ -103,6 +111,9 @@ class FixedLayoutReaderActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
 
         if (controller != null) {
+            LaunchedEffect(controller, wide, spreadsEnabled) {
+                controller.preferences = FixedWebPreferences(spreads = spreadsEnabled && wide)
+            }
             LaunchedEffect(controller) {
                 snapshotFlow { controller.location }
                     .debounce(500)
@@ -123,9 +134,15 @@ class FixedLayoutReaderActivity : ComponentActivity() {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
+                TextButton(onClick = {
+                    spreadsEnabled = !spreadsEnabled
+                    app.books.spreads = spreadsEnabled
+                }) { Text(if (spreadsEnabled) "見開き: 自動" else "見開き: オフ") }
             }
 
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val isWide = maxWidth > maxHeight
+                SideEffect { wide = isWide }
                 when {
                     error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
                     state == null -> CircularProgressIndicator()
@@ -165,6 +182,17 @@ class FixedLayoutReaderActivity : ComponentActivity() {
                 if (opened.isRtl) prev() else next()
             }
         }
+    }
+
+    /**
+     * ページの左右の指定 (rendition:page-spread-*) が 1 つもない本は、Readium が表紙と 2 ページ目を
+     * 組にしてしまう。表紙を単独で表示するよう、先頭に center の指定を足す。
+     */
+    private fun readingOrder(opened: PublicationHolder.Opened): List<Link> {
+        val links = opened.publication.readingOrder
+        if (links.isEmpty() || links.any { it.properties.page != null }) return links
+        val cover = links.first()
+        return listOf(cover.copy(properties = cover.properties.add(mapOf("page" to "center")))) + links.drop(1)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {

@@ -19,18 +19,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.negineri.questreader.QuestReaderApp
 import io.github.negineri.questreader.reader.FixedLayoutReaderActivity
+import io.github.negineri.questreader.reader.PseReaderActivity
 import io.github.negineri.questreader.reader.ReaderActivity
 
 @Composable
 fun App(vm: MainViewModel = viewModel()) {
     val activity = LocalActivity.current
     LaunchedEffect(vm) {
-        vm.openReader.collect { key ->
+        vm.openReader.collect { request ->
             if (activity == null) return@collect
-            val fixed = (activity.application as QuestReaderApp).publications.current?.isFixedLayout == true
-            activity.startActivity(
-                if (fixed) FixedLayoutReaderActivity.intent(activity, key) else ReaderActivity.intent(activity, key),
-            )
+            val intent = when (request) {
+                is ReaderRequest.Epub -> {
+                    val fixed = (activity.application as QuestReaderApp).publications.current?.isFixedLayout == true
+                    if (fixed) FixedLayoutReaderActivity.intent(activity, request.key)
+                    else ReaderActivity.intent(activity, request.key)
+                }
+                is ReaderRequest.Stream ->
+                    PseReaderActivity.intent(activity, request.key, request.title, request.stream, request.startPage)
+            }
+            activity.startActivity(intent)
         }
     }
     BackHandler(enabled = vm.stack.size > 1) { vm.back() }

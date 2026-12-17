@@ -93,6 +93,35 @@ class BookStore(context: Context, private val http: OkHttpClient) {
         progress.edit().putString(key, json).apply()
     }
 
+    /** ストリーミングで最後に開いていたページ (0 始まり) と保存時刻。 */
+    data class StreamProgress(val page: Int, val savedAt: Long)
+
+    fun loadStreamProgress(key: String): StreamProgress? {
+        val page = progress.getInt("stream:$key", -1).takeIf { it >= 0 } ?: return null
+        return StreamProgress(page, progress.getLong("stream-at:$key", 0))
+    }
+
+    fun saveStreamProgress(key: String, page: Int) {
+        progress.edit()
+            .putInt("stream:$key", page)
+            .putLong("stream-at:$key", System.currentTimeMillis())
+            .apply()
+    }
+
+    /** 横長のパネルで縦長のページを 2 枚並べるか。 */
+    var spreads: Boolean
+        get() = settings.getBoolean("spreads", true)
+        set(value) {
+            settings.edit().putBoolean("spreads", value).apply()
+        }
+
+    /** ストリーミングで右から左に読むか (本ごと)。既定は日本のコミックに合わせて右開き。 */
+    fun isRtl(key: String): Boolean = settings.getBoolean("rtl:$key", true)
+
+    fun setRtl(key: String, rtl: Boolean) {
+        settings.edit().putBoolean("rtl:$key", rtl).apply()
+    }
+
     var fontSize: Double
         get() = settings.getFloat("fontSize", 1.0f).toDouble()
         set(value) {

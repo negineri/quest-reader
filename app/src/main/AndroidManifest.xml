@@ -49,8 +49,20 @@
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation">
             <layout
-                android:defaultWidth="1024dp"
-                android:defaultHeight="760dp"
+                android:defaultWidth="1280dp"
+                android:defaultHeight="800dp"
+                android:minWidth="480dp"
+                android:minHeight="480dp" />
+        </activity>
+
+        <activity
+            android:name=".reader.PseReaderActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation">
+            <layout
+                android:defaultWidth="1280dp"
+                android:defaultHeight="800dp"
                 android:minWidth="480dp"
                 android:minHeight="480dp" />
         </activity>
