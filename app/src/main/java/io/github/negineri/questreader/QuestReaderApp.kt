@@ -42,7 +42,9 @@ class QuestReaderApp : Application(), SingletonImageLoader.Factory {
 
     /** Quest (Horizon OS) なら没入モードを使える。 */
     val supportsImmersive: Boolean by lazy {
-        packageManager.hasSystemFeature("android.hardware.vr.headtracking")
+        // Quest 2 (Horizon OS v210) は android.hardware.vr.headtracking を名乗らない
+        listOf("oculus.hardware.standalone_vr", "horizonos.software.horizon_os", "android.hardware.vr.headtracking")
+            .any { packageManager.hasSystemFeature(it) }
     }
 
     /** 動いている没入モード (曲面パネル) の Activity。 */
