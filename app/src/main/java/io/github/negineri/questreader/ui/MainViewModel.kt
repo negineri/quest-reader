@@ -1,6 +1,8 @@
 package io.github.negineri.questreader.ui
 
 import android.app.Application
+import android.util.Log
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -269,6 +271,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun streamBook(state: BookDialogState) {
         val epub = state.book.epub
         if (epub == null) {
+            Log.i(TAG, "streamBook: no EPUB acquisition (${state.book.acquisitions.map { it.type }}), using PSE")
             streamPages(state)
             return
         }
@@ -284,7 +287,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         _openReader.send(ReaderRequest.Epub(key))
                     }
                     .onFailure {
-                        if (state.book.stream != null) streamPages(state) else state.error = it.message
+                        Log.w(TAG, "openRemote failed: ${epub.url}", it)
+                        if (state.book.stream != null) {
+                            Toast.makeText(app, "EPUB を直接開けなかったので、ページ画像で表示しています", Toast.LENGTH_LONG).show()
+                            streamPages(state)
+                        } else {
+                            state.error = it.message
+                        }
                     }
             } finally {
                 state.busy = false
@@ -323,3 +332,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         state.downloaded = false
     }
 }
+
+private const val TAG = "QuestReader"

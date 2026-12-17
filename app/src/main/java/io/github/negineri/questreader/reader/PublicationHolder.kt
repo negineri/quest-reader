@@ -62,16 +62,21 @@ class PublicationHolder(context: Context, http: OkHttpClient) {
         close()
         val absolute = AbsoluteUrl(url)
             ?: return Result.failure(Exception("本の URL が正しくありません"))
-        val asset = assetRetriever.retrieve(absolute, MediaType.EPUB).getOrElse {
-            return Result.failure(Exception("サーバーの本を読み込めませんでした: ${it.message}"))
+        return try {
+            val asset = assetRetriever.retrieve(absolute, MediaType.EPUB).getOrElse {
+                return Result.failure(Exception("サーバーの本を読み込めませんでした: ${describe(it)}"))
+            }
+            open(key, asset)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Result.failure(e)
         }
-        return open(key, asset)
     }
 
     private suspend fun open(key: String, asset: Asset): Result<Opened> {
         val publication = opener.open(asset, allowUserInteraction = false).getOrElse {
             asset.close()
-            return Result.failure(Exception("本を開けませんでした: ${it.message}"))
+            return Result.failure(Exception("本を開けませんでした: ${describe(it)}"))
         }
         if (!publication.conformsTo(Publication.Profile.EPUB)) {
             publication.close()
@@ -81,6 +86,10 @@ class PublicationHolder(context: Context, http: OkHttpClient) {
         current = opened
         return Result.success(opened)
     }
+
+    /** Readium のエラーは原因が cause に入れ子になっているので、ログで追えるようにたどって並べる。 */
+    private fun describe(error: org.readium.r2.shared.util.Error): String =
+        generateSequence(error) { it.cause }.take(6).joinToString(" <- ") { "${it::class.simpleName}: ${it.message}" }
 
     fun close() {
         current?.publication?.close()

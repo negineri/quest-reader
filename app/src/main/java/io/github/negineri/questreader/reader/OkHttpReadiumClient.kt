@@ -1,5 +1,6 @@
 package io.github.negineri.questreader.reader
 
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -64,8 +65,14 @@ class OkHttpReadiumClient(private val http: OkHttpClient) : HttpClient {
         } catch (e: InterruptedIOException) {
             return Try.failure(HttpError.Timeout(ThrowableError(e)))
         } catch (e: IOException) {
+            Log.w(TAG, "$method ${request.url} failed", e)
             return Try.failure(HttpError.IO(e))
         }
+        Log.d(
+            TAG,
+            "$method ${response.request.url.encodedPath} range=${request.headers["Range"] ?: request.headers["range"]} " +
+                "-> ${response.code} len=${response.header("Content-Length")} cr=${response.header("Content-Range")}",
+        )
 
         val mediaType = response.header("Content-Type")?.let { MediaType(it) }
         if (!response.isSuccessful) {
@@ -84,6 +91,10 @@ class OkHttpReadiumClient(private val http: OkHttpClient) : HttpClient {
             mediaType = mediaType,
         )
         return Try.success(HttpStreamResponse(readiumResponse, response.body.byteStream()))
+    }
+
+    private companion object {
+        const val TAG = "QuestReaderHttp"
     }
 
     private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
