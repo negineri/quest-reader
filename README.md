@@ -1,0 +1,51 @@
+# Quest Reader
+
+Meta Quest (Horizon OS) 向けの OPDS 対応電子書籍リーダーです。Android ネイティブ (Kotlin) で書かれ、Quest では 2D パネルアプリとして動きます。EPUB の解析と表示には [Readium Kotlin Toolkit](https://github.com/readium/kotlin-toolkit) を使っています。
+
+主な接続先は [shoka](https://github.com/negineri/shoka) ですが、OPDS 1.x のカタログなら他のサーバーにも接続できます。
+
+## できること (v0.1)
+
+- OPDS 1.x カタログの閲覧 (ナビゲーション、ページ送り、OpenSearch 検索)
+- Basic 認証 (shoka のアプリパスワード)。パスワードは Android Keystore の鍵で暗号化して保存します
+- EPUB のダウンロードと表示 (リフロー / 固定レイアウト、縦書き)、読書位置の保存、文字サイズの変更
+- Quest 向けの操作: 画面下のページ送りボタン、左右端のタップ、PageUp / PageDown / 矢印キー
+
+まだできないこと: PDF、OPDS-PSE によるページストリーミング (コミック)、ダウンロード済みの本の一覧、しおり。
+
+## Quest へのインストール
+
+1. Quest を開発者モードにします ([Meta のドキュメント](https://developers.meta.com/horizon/documentation/native/android/mobile-device-setup/))。
+2. APK を用意します。GitHub Actions の `CI` ワークフローの成果物 `quest-reader-debug-apk` をダウンロードするか、手元でビルドします。
+3. USB で接続して `adb install -r app-debug.apk` を実行します (Meta Quest Developer Hub からでも可)。
+4. Quest のアプリ一覧の「提供元不明」から起動します。
+
+## 使い方 (shoka の場合)
+
+1. shoka の管理画面で「アプリパスワード」を発行します。
+2. アプリで「サーバーを追加」を押し、URL に `https://<shoka のホスト>/opds`、ユーザー名に画面に表示される OPDS ユーザー名、アプリパスワードを入力します。保存時に接続を確認します。
+3. カタログから本を選び、「ダウンロードして読む」を押します。
+
+URL にクエリを付けた場合 (例: `/opds?pseQuality=low`)、カタログ内のリンクにもサーバー側で引き継がれます。
+
+認証情報は https のサーバーにのみ送ります (Android の既定で http の通信は拒否されます)。また、登録した URL と同じオリジン (スキーム・ホスト・ポート) へのリクエストにだけ `Authorization` ヘッダーを付けます。
+
+## ビルド
+
+JDK 17 以上と Android SDK (compileSdk 37) が必要です。Android Studio で開くか、次を実行します。
+
+```bash
+./gradlew testDebugUnitTest   # ユニットテスト
+./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
+```
+
+## 構成
+
+| パッケージ | 内容 |
+| --- | --- |
+| `data` | サーバー設定 (DataStore)、パスワードの暗号化 (Keystore)、本のダウンロードと読書位置 |
+| `opds` | OkHttp による取得、Readium の OPDS1 パーサーでの解析、検索リンクの解決、Basic 認証 |
+| `ui` | Jetpack Compose の画面 (サーバー一覧、サーバー編集、カタログ、本の詳細) |
+| `reader` | Readium で本を開き、`EpubNavigatorFragment` で表示する `ReaderActivity` |
+
+パネルの初期サイズは `AndroidManifest.xml` の `<layout>` で指定しています ([Horizon OS のパネルサイズ](https://developers.meta.com/horizon/documentation/android-apps/panel-sizing))。

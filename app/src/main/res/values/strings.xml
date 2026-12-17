@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Quest Reader</string>
+    <string name="reader_close">閉じる</string>
+    <string name="reader_prev">前のページ</string>
+    <string name="reader_next">次のページ</string>
+    <string name="reader_font_smaller">文字を小さく</string>
+    <string name="reader_font_larger">文字を大きく</string>
+</resources>

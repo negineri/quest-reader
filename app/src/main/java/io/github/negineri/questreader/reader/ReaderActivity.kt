@@ -1,0 +1,128 @@
+package io.github.negineri.questreader.reader
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.net.toUri
+import androidx.fragment.app.commitNow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import io.github.negineri.questreader.QuestReaderApp
+import io.github.negineri.questreader.R
+import io.github.negineri.questreader.databinding.ActivityReaderBinding
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import org.readium.r2.navigator.epub.EpubNavigatorFactory
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.util.DirectionalNavigationAdapter
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.AbsoluteUrl
+
+/**
+ * EPUB を Readium の EpubNavigatorFragment で表示する。
+ *
+ * Quest ではコントローラーのポインターで操作するため、画面下にページ送りボタンと文字サイズの
+ * ボタンを常に出す。左右端のタップと矢印キーでもページを送れる。
+ */
+class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
+
+    private val app get() = application as QuestReaderApp
+    private lateinit var binding: ActivityReaderBinding
+    private lateinit var navigator: EpubNavigatorFragment
+    private lateinit var bookKey: String
+    private var fontSize = 1.0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val opened = app.publications.current
+        val key = intent.getStringExtra(EXTRA_BOOK_KEY)
+        if (opened == null || opened.key != key) {
+            // プロセスが再生成されて本が手元にない。前の画面に戻る。
+            supportFragmentManager.fragmentFactory = EpubNavigatorFragment.createDummyFactory()
+            super.onCreate(savedInstanceState)
+            finish()
+            return
+        }
+        bookKey = key
+        fontSize = app.books.fontSize
+
+        val initialLocator = app.books.loadLocator(key)
+            ?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
+
+        supportFragmentManager.fragmentFactory = EpubNavigatorFactory(opened.publication)
+            .createFragmentFactory(
+                initialLocator = initialLocator,
+                initialPreferences = preferences(),
+                listener = this,
+            )
+
+        super.onCreate(savedInstanceState)
+        binding = ActivityReaderBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        title = opened.title
+        binding.title.text = opened.title
+
+        if (savedInstanceState == null) {
+            supportFragmentManager.commitNow {
+                add(R.id.reader_container, EpubNavigatorFragment::class.java, Bundle(), NAVIGATOR_TAG)
+            }
+        }
+        navigator = supportFragmentManager.findFragmentByTag(NAVIGATOR_TAG) as EpubNavigatorFragment
+        navigator.addInputListener(DirectionalNavigationAdapter(navigator, animatedTransition = true))
+
+        binding.prev.setOnClickListener { navigator.goBackward(animated = true) }
+        binding.next.setOnClickListener { navigator.goForward(animated = true) }
+        binding.fontSmaller.setOnClickListener { changeFontSize(-0.1) }
+        binding.fontLarger.setOnClickListener { changeFontSize(+0.1) }
+        binding.close.setOnClickListener { finish() }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                navigator.currentLocator.debounce(500).collect { locator ->
+                    app.books.saveLocator(bookKey, locator.toJSON().toString())
+                    val progression = locator.locations.totalProgression
+                    binding.progress.text = progression?.let { "%.0f%%".format(it * 100) } ?: ""
+                }
+            }
+        }
+    }
+
+    private fun preferences() = EpubPreferences(fontSize = fontSize)
+
+    private fun changeFontSize(delta: Double) {
+        fontSize = (fontSize + delta).coerceIn(0.5, 3.0)
+        app.books.fontSize = fontSize
+        navigator.submitPreferences(preferences())
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        // Quest のコントローラーやキーボードの PageUp/PageDown でもページを送る。
+        return when (keyCode) {
+            KeyEvent.KEYCODE_PAGE_DOWN -> navigator.goForward(animated = true)
+            KeyEvent.KEYCODE_PAGE_UP -> navigator.goBackward(animated = true)
+            else -> super.onKeyUp(keyCode, event)
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) app.publications.close()
+    }
+
+    override fun onExternalLinkActivated(url: AbsoluteUrl) {
+        if (!url.isHttp) return
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toString().toUri())) }
+    }
+
+    companion object {
+        private const val EXTRA_BOOK_KEY = "bookKey"
+        private const val NAVIGATOR_TAG = "navigator"
+
+        fun intent(context: Context, bookKey: String): Intent =
+            Intent(context, ReaderActivity::class.java).putExtra(EXTRA_BOOK_KEY, bookKey)
+    }
+}

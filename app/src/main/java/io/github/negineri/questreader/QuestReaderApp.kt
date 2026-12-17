@@ -1,0 +1,43 @@
+package io.github.negineri.questreader
+
+import android.app.Application
+import androidx.datastore.preferences.preferencesDataStore
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import io.github.negineri.questreader.data.BookStore
+import io.github.negineri.questreader.data.CredentialCipher
+import io.github.negineri.questreader.data.ServerRepository
+import io.github.negineri.questreader.opds.AuthInterceptor
+import io.github.negineri.questreader.opds.OpdsClient
+import io.github.negineri.questreader.reader.PublicationHolder
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+private val Application.dataStore by preferencesDataStore(name = "settings")
+
+/** アプリ全体で共有するオブジェクト。小さいアプリなので DI フレームワークは使わない。 */
+class QuestReaderApp : Application(), SingletonImageLoader.Factory {
+
+    val auth = AuthInterceptor()
+
+    val http: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .addInterceptor(auth)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
+    val servers by lazy { ServerRepository(dataStore, CredentialCipher()) }
+    val opds by lazy { OpdsClient(http) }
+    val books by lazy { BookStore(this, http) }
+    val publications by lazy { PublicationHolder(this) }
+
+    /** 表紙も同じ OkHttpClient で取得し、Basic 認証を付ける。 */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { http })) }
+            .build()
+}

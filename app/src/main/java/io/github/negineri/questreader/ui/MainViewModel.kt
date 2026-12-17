@@ -1,0 +1,210 @@
+package io.github.negineri.questreader.ui
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.negineri.questreader.QuestReaderApp
+import io.github.negineri.questreader.data.Credentials
+import io.github.negineri.questreader.data.Server
+import io.github.negineri.questreader.opds.BookItem
+import io.github.negineri.questreader.opds.CatalogPage
+import io.github.negineri.questreader.opds.OpdsException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+sealed interface Screen {
+    data object Servers : Screen
+    data class EditServer(val server: Server?) : Screen
+    class Catalog(val server: Server, val url: String, val titleHint: String?) : Screen {
+        var page by mutableStateOf<CatalogPage?>(null)
+        var loading by mutableStateOf(true)
+        var loadingMore by mutableStateOf(false)
+        var error by mutableStateOf<String?>(null)
+    }
+}
+
+/** 本の詳細ダイアログの状態。 */
+class BookDialogState(val server: Server, val book: BookItem, downloaded: Boolean) {
+    var downloaded by mutableStateOf(downloaded)
+    var progress by mutableStateOf<Float?>(null)
+    var busy by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var job: Job? = null
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as QuestReaderApp
+
+    val servers: StateFlow<List<Server>> =
+        app.servers.servers.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val stack = mutableStateListOf<Screen>(Screen.Servers)
+    val current: Screen get() = stack.last()
+
+    var bookDialog by mutableStateOf<BookDialogState?>(null)
+        private set
+
+    private val _openReader = Channel<String>(Channel.BUFFERED)
+    /** ReaderActivity を開くべき本のキー。 */
+    val openReader = _openReader.receiveAsFlow()
+
+    fun back(): Boolean {
+        if (stack.size <= 1) return false
+        stack.removeAt(stack.lastIndex)
+        if (stack.none { it is Screen.Catalog }) app.auth.clear()
+        return true
+    }
+
+    // --- サーバー ---
+
+    fun addServer() {
+        stack += Screen.EditServer(null)
+    }
+
+    fun editServer(server: Server) {
+        stack += Screen.EditServer(server)
+    }
+
+    fun deleteServer(server: Server) {
+        viewModelScope.launch { app.servers.delete(server.id) }
+    }
+
+    /**
+     * 接続を確かめてから保存する。失敗したら理由を返す。
+     * [password] が空なら既存のパスワードを使う (新規登録では必須)。
+     */
+    suspend fun saveServer(original: Server?, name: String, url: String, username: String, password: String): String? {
+        val trimmedUrl = url.trim()
+        val draft = Server(original?.id.orEmpty(), name.trim().ifEmpty { trimmedUrl }, trimmedUrl, username.trim())
+        if (draft.httpUrl == null) return "URL は http:// または https:// で始めてください"
+        val credentials = when {
+            password.isNotEmpty() -> Credentials(draft.username, password)
+            original != null -> app.servers.credentials(original)?.copy(username = draft.username)
+            else -> null
+        } ?: return "アプリパスワードを入力してください"
+
+        app.auth.setActive(draft.httpUrl, credentials)
+        try {
+            app.opds.fetch(draft.url)
+        } catch (e: OpdsException) {
+            return e.message
+        } finally {
+            app.auth.clear()
+        }
+        app.servers.save(draft, password.ifEmpty { null })
+        back()
+        return null
+    }
+
+    // --- カタログ ---
+
+    fun openServer(server: Server) {
+        viewModelScope.launch {
+            app.auth.setActive(server.httpUrl, app.servers.credentials(server))
+            push(Screen.Catalog(server, server.url, server.name))
+        }
+    }
+
+    fun openNavigation(from: Screen.Catalog, url: String, title: String) {
+        push(Screen.Catalog(from.server, url, title))
+    }
+
+    fun search(from: Screen.Catalog, query: String) {
+        val link = from.page?.search ?: return
+        if (query.isBlank()) return
+        viewModelScope.launch {
+            runCatching { app.opds.searchUrl(link, query) }
+                .onSuccess { push(Screen.Catalog(from.server, it, "「$query」の検索結果")) }
+                .onFailure { from.error = it.message }
+        }
+    }
+
+    private fun push(screen: Screen.Catalog) {
+        stack += screen
+        reload(screen)
+    }
+
+    fun reload(screen: Screen.Catalog) {
+        screen.loading = true
+        screen.error = null
+        viewModelScope.launch {
+            runCatching { app.opds.fetch(screen.url) }
+                .onSuccess { screen.page = it }
+                .onFailure { screen.error = it.message }
+            screen.loading = false
+        }
+    }
+
+    fun loadMore(screen: Screen.Catalog) {
+        val page = screen.page ?: return
+        val next = page.nextUrl ?: return
+        if (screen.loadingMore) return
+        screen.loadingMore = true
+        viewModelScope.launch {
+            runCatching { app.opds.fetch(next) }
+                .onSuccess {
+                    screen.page = page.copy(
+                        navigation = page.navigation + it.navigation,
+                        books = page.books + it.books,
+                        nextUrl = it.nextUrl,
+                    )
+                }
+                .onFailure { screen.error = it.message }
+            screen.loadingMore = false
+        }
+    }
+
+    // --- 本 ---
+
+    fun showBook(server: Server, book: BookItem) {
+        bookDialog = BookDialogState(server, book, app.books.isDownloaded(app.books.key(server.id, book.id)))
+    }
+
+    fun dismissBook() {
+        bookDialog?.job?.cancel()
+        bookDialog = null
+    }
+
+    fun readBook(state: BookDialogState) {
+        val epub = state.book.epub ?: run {
+            state.error = "この本には EPUB 版がありません (現在は EPUB のみ対応しています)"
+            return
+        }
+        if (state.busy) return
+        val key = app.books.key(state.server.id, state.book.id)
+        state.busy = true
+        state.error = null
+        state.job = viewModelScope.launch {
+            try {
+                val file = app.books.download(key, epub.url) { state.progress = it }
+                state.downloaded = true
+                app.publications.open(key, file)
+                    .onSuccess {
+                        bookDialog = null
+                        _openReader.send(key)
+                    }
+                    .onFailure { state.error = it.message }
+            } catch (e: OpdsException) {
+                state.error = e.message
+            } finally {
+                state.busy = false
+                state.progress = null
+            }
+        }
+    }
+
+    fun deleteDownload(state: BookDialogState) {
+        app.books.delete(app.books.key(state.server.id, state.book.id))
+        state.downloaded = false
+    }
+}
