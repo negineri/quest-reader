@@ -41,11 +41,22 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // 配布用の鍵は CI の Secrets から環境変数で渡す (リポジトリには置かない)
+        val releaseStore = System.getenv("RELEASE_KEYSTORE_FILE")
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
