@@ -10,6 +10,7 @@ import io.github.negineri.questreader.data.BookStore
 import io.github.negineri.questreader.data.CredentialCipher
 import io.github.negineri.questreader.data.ServerRepository
 import io.github.negineri.questreader.opds.AuthInterceptor
+import io.github.negineri.questreader.opds.DeviceLogin
 import io.github.negineri.questreader.opds.OpdsClient
 import io.github.negineri.questreader.reader.PublicationHolder
 import okhttp3.OkHttpClient
@@ -32,6 +33,7 @@ class QuestReaderApp : Application(), SingletonImageLoader.Factory {
 
     val servers by lazy { ServerRepository(dataStore, CredentialCipher()) }
     val opds by lazy { OpdsClient(http) }
+    val deviceLogin by lazy { DeviceLogin(http) }
     val books by lazy { BookStore(this, http) }
     val publications by lazy { PublicationHolder(this) }
 

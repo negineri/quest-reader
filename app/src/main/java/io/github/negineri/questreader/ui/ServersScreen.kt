@@ -122,7 +122,7 @@ fun EditServerScreen(vm: MainViewModel, screen: Screen.EditServer) {
             OutlinedTextField(
                 password, { password = it },
                 label = { Text("アプリパスワード") },
-                supportingText = { if (original != null) Text("変更しない場合は空のまま") },
+                supportingText = { if (original != null) Text("変更しない場合は空のまま (保存済みのパスワードが使えない場合は入力が必要です)") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),

@@ -24,6 +24,12 @@ import kotlinx.coroutines.launch
 sealed interface Screen {
     data object Servers : Screen
     data class EditServer(val server: Server?) : Screen
+    class DeviceLogin : Screen {
+        var code by mutableStateOf<io.github.negineri.questreader.opds.DeviceLogin.Code?>(null)
+        var busy by mutableStateOf(false)
+        var error by mutableStateOf<String?>(null)
+        var job: Job? = null
+    }
     class Catalog(val server: Server, val url: String, val titleHint: String?) : Screen {
         var page by mutableStateOf<CatalogPage?>(null)
         var loading by mutableStateOf(true)
@@ -60,6 +66,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun back(): Boolean {
         if (stack.size <= 1) return false
+        (stack.last() as? Screen.DeviceLogin)?.job?.cancel()
         stack.removeAt(stack.lastIndex)
         if (stack.none { it is Screen.Catalog }) app.auth.clear()
         return true
@@ -68,7 +75,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // --- サーバー ---
 
     fun addServer() {
-        stack += Screen.EditServer(null)
+        stack += Screen.DeviceLogin()
+    }
+
+    fun addServerManually() {
+        stack[stack.lastIndex] = Screen.EditServer(null)
+    }
+
+    /** コードで接続を始め、承認されたらサーバーを保存して一覧に戻る。 */
+    fun startDeviceLogin(screen: Screen.DeviceLogin, address: String) {
+        val base = io.github.negineri.questreader.opds.DeviceLogin.baseUrl(address) ?: run {
+            screen.error = "アドレスが正しくありません"
+            return
+        }
+        screen.job?.cancel()
+        screen.code = null
+        screen.error = null
+        screen.busy = true
+        screen.job = viewModelScope.launch {
+            try {
+                val code = app.deviceLogin.start(base, "Quest Reader (${android.os.Build.MODEL})")
+                screen.code = code
+                screen.busy = false
+                val granted = app.deviceLogin.awaitApproval(base, code)
+                // 同じサーバーが登録済みなら (パスワードを入れ直したい場合など) それを更新する
+                val grantedUrl = Server("", "", granted.opdsUrl, "").httpUrl
+                val existing = servers.value.firstOrNull { it.httpUrl == grantedUrl && it.username == granted.username }
+                val server = app.servers.save(
+                    existing ?: Server(id = "", name = base.host, url = granted.opdsUrl, username = granted.username),
+                    granted.password,
+                )
+                if (stack.lastOrNull() === screen) {
+                    stack.removeAt(stack.lastIndex)
+                    openServer(server)
+                }
+            } catch (e: io.github.negineri.questreader.opds.DeviceLogin.Failed) {
+                screen.error = e.message
+            } finally {
+                screen.busy = false
+            }
+        }
     }
 
     fun editServer(server: Server) {

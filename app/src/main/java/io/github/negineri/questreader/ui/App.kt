@@ -39,6 +39,7 @@ fun App(vm: MainViewModel = viewModel()) {
         when (val screen = vm.current) {
             Screen.Servers -> ServersScreen(vm)
             is Screen.EditServer -> EditServerScreen(vm, screen)
+            is Screen.DeviceLogin -> DeviceLoginScreen(vm, screen)
             is Screen.Catalog -> CatalogScreen(vm, screen)
         }
         vm.bookDialog?.let { BookDialog(vm, it) }
