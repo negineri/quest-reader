@@ -7,6 +7,14 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.fragment.app.commitNow
 import androidx.lifecycle.Lifecycle
@@ -31,7 +39,7 @@ import org.readium.r2.shared.util.AbsoluteUrl
  * Quest ではコントローラーのポインターで操作するため、画面下にページ送りボタンと文字サイズの
  * ボタンを常に出す。左右端のタップと矢印キーでもページを送れる。
  */
-class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
+class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener, ImmersiveSettingsProvider {
 
     private val app get() = application as QuestReaderApp
     private lateinit var binding: ActivityReaderBinding
@@ -51,6 +59,7 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         }
         bookKey = key
         fontSize = app.books.fontSize
+        fontSizeLabel = "%.0f%%".format(fontSize * 100)
 
         val initialLocator = app.books.loadLocator(key)
             ?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
@@ -108,10 +117,29 @@ class ReaderActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
 
     private var rtl = false
 
+    /** 没入モードの操作パネルに出す文字の大きさ。Compose から読めるよう状態として持つ。 */
+    private var fontSizeLabel by mutableStateOf("")
+
+    @Composable
+    override fun ImmersiveSettings() {
+        SettingsRow("ページ") {
+            val back = @Composable { ToggleButton("前のページ") { navigator.goBackward(animated = true) } }
+            val forward = @Composable { ToggleButton("次のページ") { navigator.goForward(animated = true) } }
+            if (rtl) forward() else back()
+            if (rtl) back() else forward()
+        }
+        SettingsRow("文字") {
+            ToggleButton("小さく") { changeFontSize(-0.1) }
+            Text(fontSizeLabel, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
+            ToggleButton("大きく") { changeFontSize(+0.1) }
+        }
+    }
+
     private fun preferences() = EpubPreferences(fontSize = fontSize)
 
     private fun changeFontSize(delta: Double) {
         fontSize = (fontSize + delta).coerceIn(0.5, 3.0)
+        fontSizeLabel = "%.0f%%".format(fontSize * 100)
         app.books.fontSize = fontSize
         navigator.submitPreferences(preferences())
     }

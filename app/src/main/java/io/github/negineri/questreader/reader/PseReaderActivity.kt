@@ -67,7 +67,7 @@ import java.time.format.DateTimeFormatter
  *
  * 横長のパネルでは、表紙を除く縦長のページを 2 枚並べて見開きで表示する ([SpreadLayout])。
  */
-class PseReaderActivity : ComponentActivity() {
+class PseReaderActivity : ComponentActivity(), ImmersiveSettingsProvider {
 
     private val app get() = application as QuestReaderApp
 
@@ -232,6 +232,21 @@ class PseReaderActivity : ComponentActivity() {
     @Composable
     private fun Modifier.tapWithoutRipple(onClick: () -> Unit): Modifier =
         clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+
+    @Composable
+    override fun ImmersiveSettings() {
+        BottomBar(spreads.getOrNull(spreadIndex) ?: intArrayOf(page))
+        SettingsRow("表示") {
+            ToggleButton(if (spreadsEnabled) "見開き: 自動" else "見開き: オフ") {
+                spreadsEnabled = !spreadsEnabled
+                app.books.spreads = spreadsEnabled
+            }
+            ToggleButton(if (rtl) "右開き" else "左開き") {
+                rtl = !rtl
+                app.books.setRtl(key, rtl)
+            }
+        }
+    }
 
     @Composable
     private fun BottomBar(current: IntArray) {

@@ -1,6 +1,8 @@
 package io.github.negineri.questreader
 
 import android.app.Activity
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.app.Application
 import androidx.datastore.preferences.preferencesDataStore
 import coil3.ImageLoader
@@ -48,7 +50,7 @@ class QuestReaderApp : Application(), SingletonImageLoader.Factory {
     }
 
     /** 没入モードのパネルの中で動いているリーダー。 */
-    var embeddedReader: WeakReference<Activity>? = null
+    var embeddedReader: WeakReference<Activity>? by androidx.compose.runtime.mutableStateOf(null)
 
     /** 動いている没入モード (曲面パネル) の Activity。 */
     var immersiveHost: WeakReference<ImmersiveReaderActivity>? = null

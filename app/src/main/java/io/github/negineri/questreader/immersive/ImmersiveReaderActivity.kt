@@ -9,6 +9,19 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Arrangement
+import kotlin.math.sqrt
+import io.github.negineri.questreader.reader.SettingsRow
+import io.github.negineri.questreader.reader.ImmersiveSettingsProvider
+import com.meta.spatial.toolkit.Visible
+import com.meta.spatial.core.Quaternion
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -17,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,6 +98,9 @@ class ImmersiveReaderActivity : AppSystemActivity() {
     private var geometry by mutableStateOf(CurvedPanelGeometry(100f, 1.6f))
     private var reshapePending = false
 
+    /** 操作パネル (A / X ボタンで出し入れ) を出しているか。 */
+    private var settingsVisible = false
+
     override fun registerFeatures(): List<SpatialFeature> = listOf(VRFeature(this), ComposeFeature())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,7 +152,7 @@ class ImmersiveReaderActivity : AppSystemActivity() {
         runCatching { systemManager.unregisterSystem<LocomotionSystem>() }
 
         readerEntity = Entity.createPanelEntity(R.id.reader_panel, Transform(readerPose()))
-        toolbarEntity = Entity.createPanelEntity(R.id.toolbar_panel, Transform(toolbarPose()))
+        toolbarEntity = Entity.createPanelEntity(R.id.toolbar_panel, Transform(toolbarPose()), Visible(false))
         // 頭の位置は最初のフレームではまだ取れないことがあるので、少し待ってから合わせる
         handler.postDelayed({ recenter() }, 600)
     }
@@ -153,19 +168,36 @@ class ImmersiveReaderActivity : AppSystemActivity() {
             ?.takeIf { it.y > 0.3f } // 取れていなければ (原点のまま) 既定の高さを使う
             ?: Vector3(0f, DEFAULT_EYE_HEIGHT, 0f)
         readerEntity?.setComponent(Transform(readerPose()))
-        toolbarEntity?.setComponent(Transform(toolbarPose()))
+        if (settingsVisible) toolbarEntity?.setComponent(Transform(toolbarPose()))
     }
 
     /** 円筒の中心軸は頭の後ろ (曲がりをゆるくした分だけ) に置く。 */
     private fun readerPose() = Pose(Vector3(center.x, center.y, center.z - geometry.axisOffset))
 
-    /** 操作パネルは曲面の下端のすぐ下、少し手前に置く。 */
+    /**
+     * 操作パネルは、出したときに見ている方向の少し下、手が届く距離に置き、こちらを向ける。
+     * 本のパネルより手前に来るので、本に重なってもパネルのほうが前に見える。
+     */
     private fun toolbarPose(): Pose {
-        val g = geometry
-        val distance = (g.distance - 0.15f).coerceAtLeast(0.6f)
-        // 曲面の下端と同じ見下ろし角の、少し下
-        val drop = (g.height / 2) * distance / g.distance + TOOLBAR_HEIGHT / 2 + 0.04f
-        return Pose(Vector3(center.x, center.y - drop, center.z + distance))
+        val viewer = runCatching { scene.getViewerPose() }.getOrNull()
+        val head = viewer?.t?.takeIf { it.y > 0.3f } ?: center
+        val forward = viewer?.forward() ?: Vector3(0f, 0f, 1f)
+        val length = sqrt(forward.x * forward.x + forward.z * forward.z)
+        val (dx, dz) = if (length > 0.01f) forward.x / length to forward.z / length else 0f to 1f
+        val position = Vector3(
+            head.x + dx * SETTINGS_DISTANCE,
+            head.y - SETTINGS_DROP,
+            head.z + dz * SETTINGS_DISTANCE,
+        )
+        return Pose(position, Quaternion.lookRotationAroundY(Vector3(dx, 0f, dz)))
+    }
+
+    /** 操作パネルを出す・隠す。出すときは今見ている方向に置き直す。 */
+    private fun toggleSettings() {
+        val entity = toolbarEntity ?: return
+        settingsVisible = !settingsVisible
+        if (settingsVisible) entity.setComponent(Transform(toolbarPose()))
+        entity.setComponent(Visible(settingsVisible))
     }
 
     /** 大きさや距離を変えたら曲面を作り直す。スライダーを動かすたびに作り直さないよう間引く。 */
@@ -185,7 +217,6 @@ class ImmersiveReaderActivity : AppSystemActivity() {
                 panel.reshape(config)
             }
             readerEntity?.setComponent(Transform(readerPose()))
-            toolbarEntity?.setComponent(Transform(toolbarPose()))
         }, RESHAPE_INTERVAL_MS)
     }
 
@@ -200,7 +231,7 @@ class ImmersiveReaderActivity : AppSystemActivity() {
 
     private enum class StickAxis { NONE, VERTICAL, HORIZONTAL }
     private var pageRepeatAt = 0L
-    private var playButtonHeld = false
+    private var settingsButtonHeld = false
 
     override fun onSceneTick() {
         super.onSceneTick()
@@ -233,8 +264,9 @@ class ImmersiveReaderActivity : AppSystemActivity() {
             rawVertical == 0 -> StickAxis.HORIZONTAL
             else -> StickAxis.NONE
         }
-        val vertical = if (stickAxis == StickAxis.VERTICAL) rawVertical else 0
-        val horizontal = if (stickAxis == StickAxis.HORIZONTAL) rawHorizontal else 0
+        // 操作パネルを出している間は、スティックで本を動かさない (パネルの操作に集中できるように)
+        val vertical = if (stickAxis == StickAxis.VERTICAL && !settingsVisible) rawVertical else 0
+        val horizontal = if (stickAxis == StickAxis.HORIZONTAL && !settingsVisible) rawHorizontal else 0
 
         if (vertical != 0 && dt > 0f) {
             stickAdjusting = true
@@ -263,10 +295,10 @@ class ImmersiveReaderActivity : AppSystemActivity() {
             turnPage(horizontal)
         }
 
-        // A / X ボタンで音声付き EPUB の再生と一時停止を切り替える。押した瞬間に 1 回だけ送る。
-        val play = held(ButtonBits.ButtonA, ButtonBits.ButtonX)
-        if (play && !playButtonHeld) sendKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-        playButtonHeld = play
+        // A / X ボタンで操作パネルを出し入れする。押した瞬間に 1 回だけ。
+        val settingsButton = held(ButtonBits.ButtonA, ButtonBits.ButtonX)
+        if (settingsButton && !settingsButtonHeld) toggleSettings()
+        settingsButtonHeld = settingsButton
     }
 
     /** パネルの中のリーダーに左右キーを送る。右から左に読む本ではリーダー側で左が「次」になる。 */
@@ -287,37 +319,57 @@ class ImmersiveReaderActivity : AppSystemActivity() {
         app.books.immersiveDistance = geometry.distance
     }
 
+    /**
+     * 操作パネルの中身。曲面パネルの大きさ・距離と、パネルの中で開いているリーダーの設定
+     * ([ImmersiveSettingsProvider]) をまとめて出す。
+     */
     @Composable
     private fun Toolbar() {
         MaterialTheme(colorScheme = darkColorScheme()) {
-            Surface(Modifier.fillMaxSize(), color = Color(0xE0202020)) {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Surface(Modifier.fillMaxSize(), color = Color(0xF0202020), shape = RoundedCornerShape(16.dp)) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val g = geometry
-                    Text("大きさ ${g.angleDegrees.roundToInt()}°", modifier = Modifier.width(96.dp))
-                    Slider(
-                        value = g.angleDegrees,
-                        onValueChange = { applyGeometry(geometry.copy(angleDegrees = it)) },
-                        onValueChangeFinished = ::saveGeometry,
-                        valueRange = CurvedPanelGeometry.MIN_ANGLE..CurvedPanelGeometry.MAX_ANGLE,
-                        modifier = Modifier.weight(1f),
-                    )
+                    SettingsRow("大きさ") {
+                        Slider(
+                            value = g.angleDegrees,
+                            onValueChange = { applyGeometry(geometry.copy(angleDegrees = it)) },
+                            onValueChangeFinished = ::saveGeometry,
+                            valueRange = CurvedPanelGeometry.MIN_ANGLE..CurvedPanelGeometry.MAX_ANGLE,
+                            modifier = Modifier.width(440.dp),
+                        )
+                        Text("${g.angleDegrees.roundToInt()}°", modifier = Modifier.padding(vertical = 12.dp))
+                    }
+                    SettingsRow("距離") {
+                        Slider(
+                            value = g.distance,
+                            onValueChange = { applyGeometry(geometry.copy(distance = it)) },
+                            onValueChangeFinished = ::saveGeometry,
+                            valueRange = CurvedPanelGeometry.MIN_DISTANCE..CurvedPanelGeometry.MAX_DISTANCE,
+                            modifier = Modifier.width(440.dp),
+                        )
+                        Text(
+                            "${String.format(Locale.ROOT, "%.1f", g.distance)} m",
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
+
+                    (app.embeddedReader?.get() as? ImmersiveSettingsProvider)?.ImmersiveSettings()
+
+                    HorizontalDivider()
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilledTonalButton(onClick = ::recenter) { Text("本を正面に戻す") }
+                        FilledTonalButton(onClick = ::toggleSettings) { Text("パネルを隠す") }
+                        Spacer(Modifier.weight(1f))
+                        Button(onClick = ::exitToPanel) { Text("本を閉じる") }
+                    }
                     Text(
-                        "距離 ${String.format(Locale.ROOT, "%.1f", g.distance)} m",
-                        modifier = Modifier.width(96.dp),
+                        "A / X ボタンでこのパネルを出し入れできます",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Slider(
-                        value = g.distance,
-                        onValueChange = { applyGeometry(geometry.copy(distance = it)) },
-                        onValueChangeFinished = ::saveGeometry,
-                        valueRange = CurvedPanelGeometry.MIN_DISTANCE..CurvedPanelGeometry.MAX_DISTANCE,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = ::recenter) { Text("正面に戻す") }
-                    TextButton(onClick = ::exitToPanel) { Text("閉じる") }
                 }
             }
         }
@@ -363,9 +415,12 @@ class ImmersiveReaderActivity : AppSystemActivity() {
         private const val PAGE_REPEAT_DELAY_MS = 600L
         private const val PAGE_REPEAT_INTERVAL_MS = 300L
 
-        private const val TOOLBAR_WIDTH = 0.9f
-        private const val TOOLBAR_HEIGHT = 0.08f
-        private const val TOOLBAR_WIDTH_DP = 900f
+        /** 操作パネルの大きさ (m) と、置く距離・目の高さからの下げ幅 (m)。 */
+        private const val TOOLBAR_WIDTH = 0.8f
+        private const val TOOLBAR_HEIGHT = 0.5f
+        private const val TOOLBAR_WIDTH_DP = 800f
+        private const val SETTINGS_DISTANCE = 0.75f
+        private const val SETTINGS_DROP = 0.15f
 
         /** [reader] (2D 用のリーダーの Intent) を曲面パネルの中で開く Intent。 */
         fun intent(context: Context, reader: Intent): Intent =

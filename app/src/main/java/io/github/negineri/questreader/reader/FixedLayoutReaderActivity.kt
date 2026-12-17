@@ -66,7 +66,7 @@ import org.readium.r2.shared.publication.page
  * なって何も表示されない。新しい FixedWebRendition はページの iframe を viewport の大きさに
  * 固定するので、この形式でも表示できる。
  */
-class FixedLayoutReaderActivity : ComponentActivity() {
+class FixedLayoutReaderActivity : ComponentActivity(), ImmersiveSettingsProvider {
 
     private val app get() = application as QuestReaderApp
     private var renditionState by mutableStateOf<FixedWebRenditionState?>(null)
@@ -237,6 +237,48 @@ class FixedLayoutReaderActivity : ComponentActivity() {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (opened.isRtl) prev() else next()
+            }
+        }
+    }
+
+    @Composable
+    override fun ImmersiveSettings() {
+        val controller = renditionState?.controller
+        SettingsRow("ページ") {
+            val rtl = app.publications.current?.isRtl == true
+            val prev = @Composable {
+                ToggleButton("前のページ") { lifecycleScope.launch { controller?.moveBackward() } }
+            }
+            val next = @Composable {
+                ToggleButton("次のページ") { lifecycleScope.launch { controller?.moveForward() } }
+            }
+            if (rtl) next() else prev()
+            Text(
+                controller?.location?.let { "${it.position.value} / ${app.publications.current?.publication?.readingOrder?.size}" }.orEmpty(),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            )
+            if (rtl) prev() else next()
+        }
+        SettingsRow("表示") {
+            ToggleButton(if (spreadsEnabled) "見開き: 自動" else "見開き: オフ") {
+                spreadsEnabled = !spreadsEnabled
+                app.books.spreads = spreadsEnabled
+            }
+        }
+        if (overlays.isNotEmpty()) {
+            SettingsRow("音声") {
+                val p = player
+                if (audioEnabled && p != null) {
+                    ToggleButton(if (p.playing) "一時停止" else "再生") { p.togglePause() }
+                }
+                ToggleButton(if (audioEnabled) "音声: オン" else "音声: オフ") {
+                    audioEnabled = !audioEnabled
+                    app.books.overlayAudio = audioEnabled
+                }
+                ToggleButton(if (autoAdvance) "自動めくり: オン" else "自動めくり: オフ") {
+                    autoAdvance = !autoAdvance
+                    app.books.overlayAutoAdvance = autoAdvance
+                }
             }
         }
     }
