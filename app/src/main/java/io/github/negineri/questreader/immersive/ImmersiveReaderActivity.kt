@@ -200,6 +200,7 @@ class ImmersiveReaderActivity : AppSystemActivity() {
 
     private enum class StickAxis { NONE, VERTICAL, HORIZONTAL }
     private var pageRepeatAt = 0L
+    private var playButtonHeld = false
 
     override fun onSceneTick() {
         super.onSceneTick()
@@ -261,12 +262,20 @@ class ImmersiveReaderActivity : AppSystemActivity() {
             pageRepeatAt = nowMs + PAGE_REPEAT_INTERVAL_MS
             turnPage(horizontal)
         }
+
+        // A / X ボタンで音声付き EPUB の再生と一時停止を切り替える。押した瞬間に 1 回だけ送る。
+        val play = held(ButtonBits.ButtonA, ButtonBits.ButtonX)
+        if (play && !playButtonHeld) sendKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        playButtonHeld = play
     }
 
     /** パネルの中のリーダーに左右キーを送る。右から左に読む本ではリーダー側で左が「次」になる。 */
     private fun turnPage(direction: Int) {
+        sendKey(if (direction < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+    }
+
+    private fun sendKey(code: Int) {
         val reader = app.embeddedReader?.get() ?: return
-        val code = if (direction < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         reader.runOnUiThread {
             reader.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
             reader.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))

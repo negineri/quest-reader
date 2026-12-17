@@ -129,6 +129,20 @@ class BookStore(context: Context, private val http: OkHttpClient) {
             settings.edit().putFloat("immersiveDistance", value).apply()
         }
 
+    /** 音声付きの本 (Media Overlays) の音声を流すか。 */
+    var overlayAudio: Boolean
+        get() = settings.getBoolean("overlayAudio", true)
+        set(value) {
+            settings.edit().putBoolean("overlayAudio", value).apply()
+        }
+
+    /** 音声を流し終えたら自動でページを送るか。 */
+    var overlayAutoAdvance: Boolean
+        get() = settings.getBoolean("overlayAutoAdvance", true)
+        set(value) {
+            settings.edit().putBoolean("overlayAutoAdvance", value).apply()
+        }
+
     /** 横長のパネルで縦長のページを 2 枚並べるか。 */
     var spreads: Boolean
         get() = settings.getBoolean("spreads", true)

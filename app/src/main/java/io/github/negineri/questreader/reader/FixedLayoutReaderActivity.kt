@@ -50,6 +50,10 @@ import org.readium.navigator.web.fixedlayout.FixedWebRenditionFactory
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionState
 import org.readium.navigator.web.fixedlayout.preferences.FixedWebPreferences
 import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.mediatype.MediaType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.page
 
@@ -69,6 +73,12 @@ class FixedLayoutReaderActivity : ComponentActivity() {
     private var wide by mutableStateOf(true)
     private var spreadsEnabled by mutableStateOf(true)
 
+    // 音声付きの本 (EPUB 3 Media Overlays)
+    private var overlays by mutableStateOf<Map<Int, List<OverlayClip>>>(emptyMap())
+    private var audioEnabled by mutableStateOf(true)
+    private var autoAdvance by mutableStateOf(true)
+    private var player: OverlayPlayer? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         closeImmersiveOnBack()
@@ -80,12 +90,28 @@ class FixedLayoutReaderActivity : ComponentActivity() {
         }
 
         spreadsEnabled = app.books.spreads
+        audioEnabled = app.books.overlayAudio
+        autoAdvance = app.books.overlayAutoAdvance
+        player = OverlayPlayer(
+            this,
+            lifecycleScope,
+            load = { path ->
+                Url.fromDecodedPath(path)?.let { url -> opened.publication.get(url)?.read()?.getOrNull() }
+            },
+            onFinished = {
+                val controller = renditionState?.controller
+                if (autoAdvance && controller?.canMoveForward == true) {
+                    lifecycleScope.launch { controller.moveForward() }
+                }
+            },
+        ).also { it.clearCache() }
         lifecycleScope.launch {
             val factory = FixedWebRenditionFactory(application, opened.publication, FixedWebConfiguration())
             if (factory == null) {
                 error = "この本は固定レイアウトとして開けませんでした"
                 return@launch
             }
+            overlays = loadOverlays(opened)
             val initialLocation = app.books.loadLocator(key)
                 ?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
                 ?.let { FixedWebGoLocation(it) }
@@ -115,6 +141,20 @@ class FixedLayoutReaderActivity : ComponentActivity() {
             LaunchedEffect(controller, wide, spreadsEnabled) {
                 controller.preferences = FixedWebPreferences(spreads = spreadsEnabled && wide)
             }
+            // 表示中のページ (見開きなら 2 ページ分を読む順に) の音声を流す
+            val pageIndex = controller.location.href.let { href ->
+                opened.publication.readingOrder.indexOfFirst { it.url().path == href.path }
+            }
+            LaunchedEffect(pageIndex, spreadsEnabled && wide, audioEnabled, overlays) {
+                if (!audioEnabled || overlays.isEmpty() || pageIndex < 0) {
+                    player?.play(emptyList())
+                    return@LaunchedEffect
+                }
+                val hints = readingOrder(opened).map { it.properties.page?.name?.lowercase() }
+                val group = FixedSpreads.layout(hints, spreadsEnabled && wide, opened.isRtl)
+                    .firstOrNull { pageIndex in it } ?: listOf(pageIndex)
+                player?.play(group.flatMap { overlays[it].orEmpty() })
+            }
             LaunchedEffect(controller) {
                 snapshotFlow { controller.location }
                     .debounce(500)
@@ -139,6 +179,20 @@ class FixedLayoutReaderActivity : ComponentActivity() {
                     spreadsEnabled = !spreadsEnabled
                     app.books.spreads = spreadsEnabled
                 }) { Text(if (spreadsEnabled) "見開き: 自動" else "見開き: オフ") }
+                if (overlays.isNotEmpty()) {
+                    val p = player
+                    if (audioEnabled && p != null) {
+                        TextButton(onClick = { p.togglePause() }) { Text(if (p.playing) "一時停止" else "再生") }
+                    }
+                    TextButton(onClick = {
+                        audioEnabled = !audioEnabled
+                        app.books.overlayAudio = audioEnabled
+                    }) { Text(if (audioEnabled) "音声: オン" else "音声: オフ") }
+                    TextButton(onClick = {
+                        autoAdvance = !autoAdvance
+                        app.books.overlayAutoAdvance = autoAdvance
+                    }) { Text(if (autoAdvance) "自動めくり: オン" else "自動めくり: オフ") }
+                }
             }
 
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -185,6 +239,29 @@ class FixedLayoutReaderActivity : ComponentActivity() {
         }
     }
 
+    /** 各ページ (readingOrder の位置) の音声の区間。Media Overlays のない本は空。 */
+    private suspend fun loadOverlays(opened: PublicationHolder.Opened): Map<Int, List<OverlayClip>> =
+        withContext(Dispatchers.IO) {
+            val publication = opened.publication
+            val pageIndex = publication.readingOrder
+                .mapIndexedNotNull { i, link -> link.url().path?.let { it to i } }
+                .toMap()
+            val smilLinks = publication.readingOrder
+                .flatMap { it.alternates }
+                .filter { it.mediaType?.matches(MediaType.SMIL) == true }
+                .distinctBy { it.url().toString() }
+            val result = mutableMapOf<Int, MutableList<OverlayClip>>()
+            for (smil in smilLinks) {
+                val path = smil.url().path ?: continue
+                val bytes = publication.get(smil.url())?.read()?.getOrNull() ?: continue
+                for ((page, clips) in MediaOverlayParser.parse(bytes, path)) {
+                    val index = pageIndex[page] ?: continue
+                    result.getOrPut(index) { mutableListOf() } += clips
+                }
+            }
+            result
+        }
+
     /**
      * ページの左右の指定 (rendition:page-spread-*) が 1 つもない本は、Readium が表紙と 2 ページ目を
      * 組にしてしまう。表紙を単独で表示するよう、先頭に center の指定を足す。
@@ -197,6 +274,10 @@ class FixedLayoutReaderActivity : ComponentActivity() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+            player?.togglePause()
+            return true
+        }
         val controller = renditionState?.controller ?: return super.onKeyUp(keyCode, event)
         val rtl = app.publications.current?.isRtl == true
         val forward = when (keyCode) {
@@ -210,7 +291,14 @@ class FixedLayoutReaderActivity : ComponentActivity() {
         return true
     }
 
+    override fun onStop() {
+        super.onStop()
+        player?.stop()
+    }
+
     override fun onDestroy() {
+        player?.release()
+        player?.clearCache()
         super.onDestroy()
         if (isFinishing) app.publications.close()
     }
