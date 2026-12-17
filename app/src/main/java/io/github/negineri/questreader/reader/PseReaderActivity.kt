@@ -148,7 +148,7 @@ class PseReaderActivity : ComponentActivity() {
             Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { app.closeReader(this) }) { Text("閉じる") }
+            TextButton(onClick = { app.closeReader(this@PseReaderActivity) }) { Text("閉じる") }
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,

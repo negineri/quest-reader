@@ -127,7 +127,7 @@ class FixedLayoutReaderActivity : ComponentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { app.closeReader(this) }) { Text("閉じる") }
+                TextButton(onClick = { app.closeReader(this@FixedLayoutReaderActivity) }) { Text("閉じる") }
                 Text(
                     opened.title,
                     style = MaterialTheme.typography.titleMedium,
