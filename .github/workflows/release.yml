@@ -50,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          apk="quest-reader-${TAG}.apk"
+          apk="shoka-reader-${TAG}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           gh release create "$TAG" "$apk" --title "$TAG" --generate-notes
 

@@ -14,7 +14,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.negineri.questreader"
+        // ストアに出したあとは変えられない。コードのパッケージ (namespace) は変えずに残す
+        applicationId = "io.github.negineri.shokareader"
         // Quest 2 以降 (Horizon OS) は Android 12L (API 32) 以上。Readium は 24 以上をサポート。
         minSdk = 29
         // Meta Horizon Store は没入 (VR) の Activity を持つアプリに targetSdk 34 を求める (2D だけのアプリは 37 まで可)
