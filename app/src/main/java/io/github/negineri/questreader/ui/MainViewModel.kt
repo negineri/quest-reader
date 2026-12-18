@@ -105,7 +105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         screen.busy = true
         screen.job = viewModelScope.launch {
             try {
-                val code = app.deviceLogin.start(base, "Quest Reader (${android.os.Build.MODEL})")
+                val code = app.deviceLogin.start(base, "Shoka Reader (${android.os.Build.MODEL})")
                 screen.code = code
                 screen.busy = false
                 val granted = app.deviceLogin.awaitApproval(base, code)

@@ -41,7 +41,7 @@ fun ServersScreen(vm: MainViewModel) {
     var deleting by remember { mutableStateOf<Server?>(null) }
 
     AppScaffold(
-        title = "Quest Reader",
+        title = "Shoka Reader",
         onBack = null,
         actions = { TextButton(onClick = vm::addServer) { Text("サーバーを追加") } },
     ) { modifier ->
