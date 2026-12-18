@@ -4,7 +4,7 @@
 
 ## 日本語
 
-Quest Reader (以下「本アプリ」) は、利用者が自分で登録した OPDS サーバーの電子書籍を読むためのアプリです。本アプリの開発者は、利用者の情報を収集・保存・共有しません。
+Shoka Reader (以下「本アプリ」) は、利用者が自分で登録した OPDS サーバーの電子書籍を読むためのアプリです。本アプリの開発者は、利用者の情報を収集・保存・共有しません。
 
 ### 本アプリが扱う情報
 
@@ -34,7 +34,7 @@ https://github.com/negineri/quest-reader/issues
 
 ## English
 
-Quest Reader ("the app") reads e-books from OPDS servers that the user registers. The developer of the app does not collect, store, or share any user data.
+Shoka Reader ("the app") reads e-books from OPDS servers that the user registers. The developer of the app does not collect, store, or share any user data.
 
 ### Data the app handles
 

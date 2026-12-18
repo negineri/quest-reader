@@ -1,4 +1,4 @@
-# Quest Reader
+# Shoka Reader
 
 Meta Quest (Horizon OS) 向けの OPDS 対応電子書籍リーダーです。Android ネイティブ (Kotlin) で書かれ、Quest では 2D パネルアプリとして動きます。EPUB の解析と表示には [Readium Kotlin Toolkit](https://github.com/readium/kotlin-toolkit) を使っています。
 
